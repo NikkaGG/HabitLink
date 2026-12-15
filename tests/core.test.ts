@@ -1,0 +1,191 @@
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { createHmac, randomUUID } from "node:crypto";
+import { act, login } from "../src/server/service";
+import { close, transaction } from "../src/server/db";
+import { verify } from "../src/server/auth";
+import { all, local, add, stats, planned, monday } from "../src/lib/model";
+import { quiet, tick } from "../worker/reminders";
+beforeAll(() => {
+  vi.stubEnv("DATABASE_URL", "");
+  vi.stubEnv("BOT_TOKEN", "");
+  vi.stubEnv("E2E", "");
+});
+afterAll(async () => {
+  await close();
+  vi.unstubAllEnvs();
+});
+function sign(at: number) {
+  const p = new URLSearchParams({
+    auth_date: String(at),
+    start_param: "xyz",
+    user: JSON.stringify({ id: 45000000000001, first_name: "Test" }),
+  });
+  const key = createHmac("sha256", "WebAppData").update("secret").digest();
+  const check = Array.from(p, ([k, v]) => `${k}=${v}`).join("\n");
+  p.set("hash", createHmac("sha256", key).update(check).digest("hex"));
+  return p.toString();
+}
+it("signed Telegram session and expiry", async () => {
+  const at = Math.floor(Date.now() / 1000);
+  const raw = sign(at);
+  expect(verify(raw, "secret").telegram).toBe("45000000000001");
+  for (const bad of [
+    sign(at - 700),
+    raw.replace("Test", "Forged"),
+    `${raw}&user=none`,
+    raw.slice(1),
+    sign(at + 50),
+  ])
+    expect(() => verify(bad, "secret")).toThrow();
+  vi.stubEnv("BOT_TOKEN", "secret");
+  try {
+    const a = await login({ zone: "UTC", raw });
+    expect(a.start).toBe("xyz");
+    await act(a.token, { action: "logout" });
+    await expect(act(a.token, { action: "read" })).rejects.toMatchObject({ status: 401 });
+  } finally {
+    vi.stubEnv("BOT_TOKEN", "");
+  }
+}, 20000);
+it("IANA dates, DST, ISO week and history", () => {
+  expect(local("America/New_York", new Date("2024-03-10T07:01Z"))).toEqual({
+    day: "2024-03-10",
+    time: "03:01",
+  });
+  expect(local("Asia/Almaty", new Date("2025-12-31T19:00Z")).day).toBe("2026-01-01");
+  expect(monday("2025-01-01")).toBe("2024-12-30");
+  const created = "2025-01-06";
+  const h = {
+    created,
+    logs: [created, add(created, 2)],
+    versions: [{ since: created, days: [0, 2, 4], goal: 0 }],
+  };
+  expect(planned(h, add(created, 1))).toBe(false);
+  expect(stats(h, add(created, 4))).toEqual({ streak: 2, best: 2, percent: 67 });
+  expect(stats(h, add(created, 5)).streak).toBe(0);
+  h.versions[0].goal = 2;
+  expect(stats(h, add(created, 10))).toEqual({ streak: 1, best: 1, percent: 50 });
+  expect(stats(h, add(created, 14)).streak).toBe(0);
+});
+const user = (key: string) => login({ key, zone: "UTC" });
+const habit = () => ({
+  action: "create",
+  id: randomUUID(),
+  name: "Walk",
+  days: all,
+  goal: 0,
+  reminder: null,
+  shared: false,
+  color: 1,
+  icon: 0,
+});
+const invite = async (token: string, options = {}) =>
+  (await act(token, { action: "invite", ...options }))?.link?.split("=")[1];
+it("ownership, concurrent check-ins, undo, backdating and versions", async () => {
+  const a = await user("one"),
+    b = await user("two");
+  const h = habit(),
+    day = a.state.today;
+  await act(a.token, h);
+  await act(a.token, h);
+  const mark = { action: "mark", id: h.id, value: true, day };
+  await expect(act(b.token, mark)).rejects.toMatchObject({ status: 404 });
+  for (const d of [add(day, -1), add(day, 1)])
+    await expect(act(a.token, { ...mark, day: d })).rejects.toThrow();
+  await Promise.all([act(a.token, mark), act(a.token, mark)]);
+  const edited = await act(a.token, { ...h, action: "edit", days: [2] });
+  expect(edited?.habits).toHaveLength(1);
+  expect(edited?.habits[0].versions[1].since).toBe(add(day, 1));
+  expect(edited?.habits[0].logs).toEqual([day]);
+  expect(edited?.badges).toHaveLength(1);
+  expect((await act(a.token, { ...mark, value: false }))?.habits[0].logs).toEqual([]);
+  await expect(invite(a.token, { id: h.id })).rejects.toThrow();
+  await act(a.token, { action: "deleteAccount" });
+  await expect(act(a.token, { action: "read" })).rejects.toThrow();
+});
+it("consent, private data, challenges, feed revocation and block", async () => {
+  const a = await user("alice"),
+    b = await user("bob");
+  const rejected = await invite(a.token);
+  await act(b.token, { action: "decline", token: rejected });
+  await expect(act(b.token, { action: "accept", token: rejected })).rejects.toThrow();
+  const h = { ...habit(), shared: true },
+    day = a.state.today;
+  await act(a.token, habit());
+  await act(a.token, h);
+  const token = await invite(a.token, { id: h.id, finish: add(day, 1) });
+  const accept = { action: "accept", token };
+  await expect(act(a.token, accept)).rejects.toThrow();
+  await act(b.token, accept);
+  await expect(act(b.token, accept)).rejects.toThrow();
+  const check = { action: "mark", day, value: true, id: h.id };
+  await act(a.token, check);
+  await act(a.token, check);
+  expect((await act(b.token, { action: "read" }))?.habits[0].peers[0].count).toBe(1);
+  const profile = { action: "profile", id: a.state.me.id };
+  expect((await act(b.token, profile))?.profile).toHaveLength(1);
+  const feed = async () => (await act(b.token, { action: "feed" }))?.feed?.filter((e) => e.habit);
+  expect(await feed()).toHaveLength(1);
+  await act(a.token, { ...check, value: false });
+  expect(await feed()).toHaveLength(0);
+  await act(a.token, check);
+  await act(a.token, { ...h, action: "edit", shared: false });
+  expect(await feed()).toHaveLength(0);
+  await act(b.token, { ...profile, action: "remove" });
+  await expect(act(b.token, profile)).rejects.toThrow();
+  await act(b.token, { ...accept, token: await invite(a.token) });
+  await act(b.token, { ...profile, action: "block" });
+  await expect(act(b.token, { ...accept, token: await invite(a.token) })).rejects.toThrow();
+  await expect(act(b.token, profile)).rejects.toThrow();
+});
+it("quiet hours, retry, deduplication, cancellation, permission denial", async () => {
+  expect(quiet("00:05", "23:00", "08:00")).toBe(true);
+  const a = await user("worker");
+  await act(a.token, { ...a.state.me, action: "settings", notify: true });
+  const h = { ...habit(), reminder: "08:00" };
+  await act(a.token, h);
+  const now = new Date(`${a.state.today}T09:00Z`);
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, error_code: 429, parameters: { retry_after: 120 } })
+    .mockResolvedValue({ ok: true });
+  await tick(send, now);
+  await tick(send, now);
+  expect(send).toHaveBeenCalledTimes(1);
+  await transaction((q) => q("update job set due=now() where state='pending'"));
+  await tick(send, now);
+  await tick(send, now);
+  expect(send).toHaveBeenCalledTimes(2);
+  const id = randomUUID();
+  await act(a.token, { ...h, id });
+  await act(a.token, { action: "mark", value: true, id, day: a.state.today });
+  await tick(send, now);
+  expect(send).toHaveBeenCalledTimes(2);
+  await act(a.token, { ...h, id: randomUUID() });
+  send.mockResolvedValueOnce({ ok: false, error_code: 403 });
+  await tick(send, now);
+  expect((await act(a.token, { action: "read" }))?.me.notify).toBe(false);
+});
+it("history after schedule changes, badge uniqueness and challenge expiry", async () => {
+  const a = await user("history"),
+    b = await user("guest");
+  const h = { ...habit(), shared: true };
+  await act(a.token, h);
+  const today = a.state.today;
+  await transaction((q) => q("update habit set created=$1 where id=$2", [add(today, -13), h.id]));
+  for (let n = 13; n >= 0; n--)
+    await act(a.token, { action: "mark", id: h.id, day: add(today, -n), value: true });
+  const snapshot = await act(a.token, { action: "read" });
+  expect(snapshot?.badges.map((x) => x.kind).sort()).toEqual(["first", "fortnight"]);
+  await act(a.token, { action: "mark", id: h.id, day: today, value: false });
+  expect((await act(a.token, { action: "mark", id: h.id, day: today, value: true }))?.badges).toHaveLength(2);
+  await expect(invite(a.token, { id: h.id, finish: add(today, -1) })).rejects.toThrow();
+  const token = await invite(a.token, { id: h.id, finish: today });
+  await transaction((q) => q("update team set finish=$1 where host=$2", [add(today, -1), h.id]));
+  await expect(act(b.token, { action: "accept", token })).rejects.toMatchObject({ status: 404 });
+  const expired = await invite(a.token);
+  await transaction((q) =>
+    q("update invite set expires=now()-interval '1 minute' where sender=$1", [a.state.me.id]),
+  );
+  await expect(act(b.token, { action: "accept", token: expired })).rejects.toMatchObject({ status: 404 });
+});

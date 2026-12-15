@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["src/**", "tests/**", "worker/**"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 110 },
+  "linter": { "rules": { "preset": "recommended" } }
+}

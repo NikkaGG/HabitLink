@@ -1,0 +1,330 @@
+import {
+  Ban,
+  BookOpen,
+  Carrot,
+  Check,
+  Droplets,
+  Dumbbell,
+  Flame,
+  Flower2,
+  Footprints,
+  LockKeyhole,
+  Moon,
+  NotebookPen,
+  Plus,
+  Sunrise,
+  Heart,
+  X,
+} from "lucide-react";
+import Image from "next/image";
+import { useState } from "react";
+import { all, add, rule, planned, stats, type Person, type Habit, type State } from "../lib/model";
+import { daysOf, type T } from "../lib/lang";
+export const icons = [
+  Dumbbell,
+  Sunrise,
+  Carrot,
+  Moon,
+  LockKeyhole,
+  Flower2,
+  BookOpen,
+  NotebookPen,
+  Footprints,
+  Ban,
+  Droplets,
+  Heart,
+];
+// Filled silhouettes stay legible at both card and activity-row sizes.
+const silhouettes: Record<number, string> = {
+  1: "M1 18h22a1 1 0 0 1 0 2H1a1 1 0 0 1 0-2ZM6 16a6 6 0 0 1 12 0ZM11 5a1 1 0 0 1 2 0v2h-2ZM4 8a1 1 0 0 1 1.4-1.4L7 8.2 5.6 9.6ZM17 8.2l1.6-1.6A1 1 0 0 1 20 8l-1.6 1.6ZM1 14a1 1 0 0 1 1-1h2v2H2a1 1 0 0 1-1-1Zm19-1h2a1 1 0 0 1 0 2h-2Z",
+  2: "M13 6q1-1 2 0-2-4 0-4 1-.5 2 3 2-5 4-3 1 1-2 4 5-1 3 1-1 1-4 1 2 3-1 5l-3 2-2-2-.8.7 1.7 2-9 5.8q-2.4 1-1.4-1.5l4-7 2 1.7.8-.9L7 11.6l2-3 2.5 2.2.8-.9L10 7.6Z",
+  4: "M7 10V7a5 5 0 0 1 10 0v3q2 0 2 2v8q0 2-2 2H7q-2 0-2-2v-8q0-2 2-2Zm2 0h6V7a3 3 0 0 0-6 0Z",
+  5: "M9.5 5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0ZM9 9q3-2 6 0l3 3 3-3a1.2 1.2 0 0 1 1.7 1.7l-4 4q-.7.6-1.7 0l-2-2v3l4 1q2 1 0 2l-6 2H11l-6-2q-2-1 0-2l4-1v-3l-2 2q-1 .6-1.7 0l-4-4A1.2 1.2 0 0 1 3 9l3 3Z",
+  6: "M2 4q5-2 9 1v15q-4-3-9-1ZM22 4q-5-2-9 1v15q4-3 9-1Z",
+};
+export function Glyph({ n, size = 26 }: { n: number; size?: number }) {
+  if (silhouettes[n])
+    return (
+      <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d={silhouettes[n]} fillRule="evenodd" />
+      </svg>
+    );
+  if (n === 0)
+    return (
+      <svg aria-hidden="true" width={size} height={size} viewBox="0 0 104 104" fill="currentColor">
+        <rect x="0" y="31" width="12" height="42" rx="6" />
+        <rect x="16" y="22" width="19" height="60" rx="9.5" />
+        <rect x="40" y="44" width="24" height="16" />
+        <rect x="69" y="22" width="19" height="60" rx="9.5" />
+        <rect x="92" y="31" width="12" height="42" rx="6" />
+      </svg>
+    );
+  const Icon = icons[n];
+  return (
+    <Icon aria-hidden size={size} fill={[3, 11].includes(n) ? "currentColor" : "none"} strokeWidth={2} />
+  );
+}
+export function Avatar({ p }: { p: Person }) {
+  return (
+    <span className="avatar" aria-hidden>
+      {p.photo ? (
+        <Image unoptimized width={80} height={80} alt="" src={p.photo} referrerPolicy="no-referrer" />
+      ) : (
+        p.name.slice(0, 1)
+      )}
+    </span>
+  );
+}
+export function Faces({ people }: { people: Person[] }) {
+  return (
+    <span className="faces">
+      {people.slice(0, 2).map((p) => (
+        <Avatar key={p.id} p={p} />
+      ))}
+    </span>
+  );
+}
+export type Props = {
+  s: State;
+  t: T;
+  go: (view: string, id?: string) => void;
+  send: (body: Record<string, unknown>, next?: string) => Promise<State | null | undefined>;
+  busy: boolean;
+};
+export function Header({ s, t, title, plus }: { s: State; t: T; title: string; plus?: () => void }) {
+  return (
+    <header>
+      <small>
+        {new Date(s.today).toLocaleDateString(s.me.lang, {
+          weekday: "short",
+          month: "long",
+          day: "numeric",
+          timeZone: "UTC",
+        })}
+      </small>
+      <h1>{title}</h1>
+      {plus && (
+        <button type="button" aria-label={t("add")} className="round" onClick={plus}>
+          <Plus size={18} />
+        </button>
+      )}
+    </header>
+  );
+}
+export function Card({
+  h,
+  open,
+  mark,
+  s,
+  t,
+  busy,
+}: { h: Habit; open?: () => void; mark?: () => void } & Pick<Props, "s" | "t" | "busy">) {
+  const r = rule(h, s.today),
+    ok = h.logs.includes(s.today),
+    count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
+  const { streak } = stats(h, s.today);
+  return (
+    <article className={`card c${h.color}`}>
+      <button type="button" className="cardMain" disabled={!open} onClick={open}>
+        <Glyph n={h.icon} />
+        <span className="space" />
+        <strong>{h.name}</strong>
+        <span className="sub">
+          {r.goal
+            ? `${r.goal} ${t("weekly")}`
+            : r.days.length === 7
+              ? t("daily")
+              : r.days.map((i) => daysOf(s.me.lang === "ru")[i]).join(", ")}
+        </span>
+        <span className="meter">
+          {all.map((i) => (
+            <i key={i} className={i < count ? "lit" : ""} />
+          ))}
+        </span>
+      </button>
+      <Faces people={h.peers} />
+      <button
+        type="button"
+        className="tick"
+        aria-label={`${t("check")} ${h.name}`}
+        disabled={busy || !mark || !planned(h, s.today)}
+        aria-pressed={ok}
+        onClick={mark}
+      >
+        <Check size={17} strokeWidth={2.5} />
+      </button>
+      {streak > 0 && (
+        <span className="flame">
+          <Flame size={14} />
+          {streak}
+        </span>
+      )}
+    </article>
+  );
+}
+export function Home(props: Props) {
+  const { s, t, send, go } = props;
+  const active = s.habits.filter((h) => !h.archived);
+  return (
+    <>
+      <Header s={s} t={t} title={t("home")} plus={() => go("add")} />
+      <section className="grid">
+        {active.map((h) => (
+          <Card
+            {...props}
+            h={h}
+            key={h.id}
+            open={() => go("detail", h.id)}
+            mark={() => send({ action: "mark", id: h.id, day: s.today, value: !h.logs.includes(s.today) })}
+          />
+        ))}
+      </section>
+      {!active.length && (
+        <button type="button" className="primary" onClick={() => go("add")}>
+          <Plus />
+          {t("empty")}
+        </button>
+      )}
+      <button type="button" className="invite" onClick={() => go("invite", "")}>
+        <Plus size={22} />
+        {t("invite")}
+        <Faces people={s.friends} />
+      </button>
+    </>
+  );
+}
+export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
+  const [id] = useState(() => h?.id || crypto.randomUUID());
+  const [name, setName] = useState(h?.name || ""),
+    [color, setColor] = useState(h?.color ?? 1),
+    [icon, setIcon] = useState(h?.icon ?? 0);
+  const current = h?.versions.at(-1);
+  const [goal, setGoal] = useState(current?.goal || 0),
+    [days, setDays] = useState(current?.days || all);
+  const [shared, setShared] = useState(h?.shared || false),
+    [time, setTime] = useState(h?.reminder || "");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(
+          {
+            action: h ? "edit" : "create",
+            id,
+            name,
+            icon,
+            color,
+            days,
+            goal,
+            shared,
+            reminder: time || null,
+          },
+          h ? "detail" : "home",
+        );
+      }}
+    >
+      <div className="line">
+        <h2>{t(h ? "edit" : "add")}</h2>
+        <button
+          type="button"
+          className="round"
+          aria-label={t("close")}
+          onClick={() => go(h ? "detail" : "home")}
+        >
+          <X />
+        </button>
+      </div>
+      <input
+        required
+        maxLength={60}
+        aria-label={t("name")}
+        placeholder={t("name")}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <fieldset>
+        <legend>{t("icon")}</legend>
+        <div className={`icons c${color}`}>
+          {icons.map((Icon, i) => (
+            <button
+              type="button"
+              key={Icon.displayName || String(i)}
+              aria-label={`${t("icon")} ${i + 1}`}
+              aria-pressed={icon === i}
+              onClick={() => setIcon(i)}
+            >
+              <Glyph n={i} />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t("color")}</legend>
+        <div className="colors">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <button
+              type="button"
+              key={i}
+              aria-label={`${t("color")} ${i + 1}`}
+              className={`c${i}`}
+              aria-pressed={color === i}
+              onClick={() => setColor(i)}
+            >
+              {color === i && <Check />}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={!!h?.finish}>
+        <legend>{t("schedule")}</legend>
+        <select
+          aria-label={t("schedule")}
+          value={goal ? "goal" : days.length === 7 ? "daily" : "days"}
+          onChange={(e) => {
+            setGoal(e.target.value === "goal" ? 3 : 0);
+            setDays(e.target.value === "days" ? all.slice(0, 5) : all);
+          }}
+        >
+          <option value="daily">{t("daily")}</option>
+          <option value="days">{t("days")}</option>
+          <option value="goal">{t("target")}</option>
+        </select>
+        {goal ? (
+          <select aria-label={t("target")} value={goal} onChange={(e) => setGoal(+e.target.value)}>
+            {all.map((i) => (
+              <option value={i + 1} key={i}>
+                {i + 1} {t("weekly")}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="week">
+            {daysOf(s.me.lang === "ru").map((d, i) => (
+              <button
+                type="button"
+                key={d}
+                aria-pressed={days.includes(i)}
+                onClick={() => setDays(days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort())}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      {h && <p>{t("change")}</p>}
+      <label>
+        {t("share")}
+        <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+      </label>
+      <label>
+        {t("remind")}
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+      </label>
+      {time && !s.me.notify && <p>{t("enable")}</p>}
+      <button className="primary" type="submit" disabled={busy || !name.trim() || !days.length}>
+        {t("save")}
+      </button>
+    </form>
+  );
+}

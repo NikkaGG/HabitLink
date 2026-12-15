@@ -1,0 +1,138 @@
+import { z } from "zod";
+import { add, local, rule, stats, type Me, type State } from "../lib/model";
+import { Fault, hash, random } from "./auth";
+import { demo, type Query } from "./db";
+import { create, habits, owned, people } from "./habits";
+
+export function link(start: string) {
+  if (demo()) return `/?startapp=${start}`;
+  const { BOT_USERNAME, APP_SHORT_NAME } = process.env;
+  if (!BOT_USERNAME) throw new Fault(503);
+  return `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? `/${APP_SHORT_NAME}` : ""}?startapp=${start}`;
+}
+const uid = z.uuid();
+export async function social(
+  q: Query,
+  me: Me,
+  today: string,
+  input: Record<string, unknown>,
+): Promise<Partial<State>> {
+  const actor = me.id;
+  switch (input.action) {
+    case "invite": {
+      let tid: string | null = null;
+      if (input.id) {
+        const h = await owned(q, actor, uid.parse(input.id));
+        if (!h.shared || h.archived || h.guest || (h.finish && h.finish < today)) throw new Fault(403);
+        const finish = input.finish ? z.iso.date().parse(input.finish) : null;
+        if (finish && (finish < today || finish > add(today, 365) || h.joined)) throw new Fault(400);
+        if (!h.joined) {
+          const [team] = await q("insert into team(host,finish) values($1,$2) returning id", [h.id, finish]);
+          tid = team.id;
+          await q("insert into member values($1,$2,$3,$4)", [tid, actor, h.id, today]);
+        } else tid = (await q("select id from team where host=$1", [h.id]))[0].id;
+      }
+      const token = random();
+      await q("delete from invite where expires<=now()");
+      await q("insert into invite values($1,$2,$3,now()+interval '48 hours')", [hash(token), actor, tid]);
+      return { link: link(token) };
+    }
+    case "preview":
+    case "accept":
+    case "decline": {
+      const key = hash(z.string().length(32).parse(input.token));
+      const [i] = await q(
+        `select i.sender,i.tid,t.host,t.finish,p.name,p.zone,h.name habit from invite i join person p on p.id=sender
+ left join team t on t.id=i.tid left join habit h on h.id=t.host
+ where token=$1 and expires>now() and sender<>$2 and (i.tid is null or h.shared and not h.archived)
+ and not exists(select 1 from blocked where (actor=sender and target=$2) or (target=sender and actor=$2)) for update of i`,
+        [key, actor],
+      );
+      if (!i || (i.finish && (i.finish < today || i.finish < local(i.zone).day))) throw new Fault(404);
+      if (input.action === "preview")
+        return { invitation: { name: i.name, habit: i.habit, finish: i.finish } };
+      await q("delete from invite where token=$1", [key]);
+      if (input.action === "decline") return {};
+      const [made] = await q(
+        "insert into relation(a,b) values(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid)) on conflict do nothing returning a",
+        [actor, i.sender],
+      );
+      if (made)
+        await q("insert into event(actor,kind,recipient) values($1,'friend',$2),($2,'friend',$1)", [
+          actor,
+          i.sender,
+        ]);
+      if (!made && !i.tid) throw new Fault(409);
+      if (i.tid) {
+        const h = await owned(q, i.sender, i.host);
+        if (
+          !h.shared ||
+          h.archived ||
+          !h.joined ||
+          (await q("select 1 from member where tid=$1 and uid=$2", [i.tid, actor])).length
+        )
+          throw new Fault(409);
+        const d = rule(h, local(i.zone).day);
+        const hid = await create(q, actor, { ...h, ...d, reminder: null }, today);
+        await q("insert into member values($1,$2,$3,$4)", [i.tid, actor, hid, today]);
+        await q("insert into event(actor,hid,kind) values($1,$2,'join')", [actor, hid]);
+      }
+      return {};
+    }
+    case "block":
+    case "remove":
+    case "unblock":
+    case "profile": {
+      const other = uid.parse(input.id);
+      if (input.action === "unblock") {
+        await q("delete from blocked where actor=$1 and target=$2", [actor, other]);
+        return {};
+      }
+      if (!(await people(q, actor)).some((x) => x.id === other)) throw new Fault(404);
+      if (input.action === "profile") {
+        const [{ zone }] = await q("select zone from person where id=$1", [other]);
+        return {
+          profile: (await habits(q, other, true)).map((h) => ({
+            name: h.name,
+            icon: h.icon,
+            ...stats(h, local(zone).day),
+          })),
+        };
+      }
+      await q("delete from event where kind='friend' and actor in ($1,$2) and recipient in ($1,$2)", [
+        actor,
+        other,
+      ]);
+      await q("delete from relation where a=least($1::uuid,$2::uuid) and b=greatest($1::uuid,$2::uuid)", [
+        actor,
+        other,
+      ]);
+      await q(
+        "delete from member using team,habit where member.tid=team.id and team.host=habit.id and member.uid<>habit.owner and member.uid in ($1,$2) and habit.owner in ($1,$2)",
+        [actor, other],
+      );
+      if (input.action === "block")
+        await q("insert into blocked values($1,$2) on conflict do nothing", [actor, other]);
+      return {};
+    }
+    case "feed": {
+      const before = z
+        .string()
+        .regex(/^\d{1,18}$/)
+        .nullable()
+        .parse(input.before ?? null);
+      return {
+        feed: await q(
+          `select p.id,p.name,p.photo,e.id::text seq,e.kind,h.color,h.name habit,h.icon,e.at from event e
+ join person p on e.actor=p.id join relation r on r.a=least(p.id,$1::uuid) and r.b=greatest(p.id,$1::uuid)
+ left join habit h on h.id=e.hid and h.owner=p.id
+ where ($2::bigint is null or e.id<$2) and (h.shared and not h.archived or e.kind='friend' and e.recipient=$1)
+ order by e.id desc limit 20`,
+          [actor, before],
+        ),
+      };
+    }
+    default:
+      throw new Fault();
+  }
+}

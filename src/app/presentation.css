@@ -1,0 +1,88 @@
+.medallion,
+.portraitPair {
+  position: absolute;
+  z-index: 2;
+}
+.medallion {
+  top: calc(var(--top) + 289px);
+  right: -30px;
+  width: 146px;
+  height: 146px;
+  border-radius: 37px;
+  transform: rotate(12deg) scale(1.005);
+  background: linear-gradient(138deg, #151515, #414141);
+  box-shadow:
+    0 0 66px #ffffff20,
+    inset 1px 1px 1px #ffffff48;
+  color: #302d20;
+}
+.medallion::before {
+  content: "";
+  position: absolute;
+  inset: 8.5px;
+  border-radius: 31px;
+  background: linear-gradient(
+    135deg,
+    #994d2b 12%,
+    #a25936 15%,
+    #e8d680 39%,
+    #fcfae3 54%,
+    #d49f40 74%,
+    #bd8c36 94%
+  );
+  box-shadow:
+    inset 2px 3px 11px #ffffffbf,
+    inset 0 0 2px #fff;
+}
+.medallion svg {
+  position: relative;
+  left: 0;
+  top: 0;
+}
+.medallion:active:enabled {
+  transform: rotate(12deg) scale(0.97);
+}
+.portraitPair {
+  top: calc(var(--top) - 121px);
+  right: -38px;
+  height: 200px;
+  width: 253px;
+}
+.portraitPair .avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 160px;
+  width: 160px;
+  background: radial-gradient(#2a2a2a 10%, #383838 48%, #595959 75%);
+  box-shadow:
+    0 0 46px #ffffff19,
+    inset 0 0 2px #ffffff59;
+}
+.portraitPair .avatar:last-child {
+  left: auto;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  height: 152px;
+  width: 152px;
+  box-shadow:
+    0 0 42px #ffffff2b,
+    inset 0 0 2px #ffffff59;
+}
+.portraitPair img {
+  width: 57%;
+  height: 57%;
+}
+main:has(.medallion, .portraitPair) {
+  position: relative;
+  overflow: clip;
+}
+
+main:has(.portraitPair) header .round {
+  visibility: hidden;
+}
+
+main:has(.medallion) .event time {
+  opacity: 0.6;
+}
