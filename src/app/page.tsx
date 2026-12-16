@@ -7,6 +7,7 @@ import { Detail, Settings } from "./detail";
 import { Accept, Invite, Feed, Friends, Profile } from "./social";
 import { Home, Editor, Glyph } from "./views";
 import { telegram, setup } from "../lib/telegram";
+import { watchProgress } from "../lib/live";
 import { Presentation } from "./presentation";
 import "./presentation.css";
 import "./glass.css";
@@ -270,27 +271,45 @@ export default function Page() {
     app.BackButton.onClick(back);
     return () => app.BackButton.offClick(back);
   }, [view, id]);
+  const hasGroups = s?.habits.some((h) => h.group);
   // biome-ignore lint/correctness/useExhaustiveDependencies: preserve forms across background changes
   useEffect(() => {
     if (!s?.me.onboard || !["home", "detail"].includes(view)) return;
     const app = telegram();
-    let pending = false;
+    let pending = false,
+      dirty = false,
+      stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
-      if (document.hidden || pending) return;
+      if (stopped || document.hidden) return;
+      dirty = true;
+      if (pending) return;
+      clearTimeout(retry);
+      if (lock.current || marks.current.size) {
+        retry = setTimeout(refresh, 100);
+        return;
+      }
+      dirty = false;
       pending = true;
+      const version = revision.current;
       await send({ action: "read" });
       pending = false;
+      if (!stopped && (dirty || revision.current !== version)) retry = setTimeout(refresh, 50);
     };
+    const stopWatching = hasGroups ? watchProgress(token.current, refresh, expire) : undefined;
     if (view === "home" && navigation.current > 0) refresh();
     app?.onEvent("activated", refresh);
     document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, 15000);
     return () => {
+      stopped = true;
+      stopWatching?.();
+      clearTimeout(retry);
       clearInterval(timer);
       app?.offEvent("activated", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [s?.me.onboard, view, s?.me.id, id]);
+  }, [s?.me.onboard, view, s?.me.id, id, hasGroups]);
   if (!s)
     return (
       <main className="center" lang={ru ? "ru" : "en"}>

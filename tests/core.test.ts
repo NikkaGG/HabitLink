@@ -4,6 +4,7 @@ import { act, login, socialPage } from "../src/server/service";
 import { close, transaction } from "../src/server/db";
 import { POST as webhook } from "../src/app/api/bot/route";
 import { verify } from "../src/server/auth";
+import { progressStream } from "../src/server/live";
 import { all, local, add, stats, planned, monday } from "../src/lib/model";
 import { quiet, tick } from "../worker/reminders";
 beforeAll(() => {
@@ -276,11 +277,55 @@ it("group totals count current direct friends once without exposing the other fr
     { group: { done: 0, total: 3 }, logs: [] },
   ]);
   expect(JSON.stringify(result)).not.toContain(c.state.me.id);
+  const ownerView = (await act(a.token, { action: "read" }))?.habits[0].participants;
+  expect(ownerView).toEqual(
+    expect.arrayContaining([
+      { id: a.state.me.id, done: false },
+      { id: b.state.me.id, done: true },
+      { id: c.state.me.id, done: true },
+    ]),
+  );
+  expect(result?.habits[0].participants).toHaveLength(2);
   await act(a.token, { action: "remove", id: c.state.me.id });
   expect((await read())?.habits[0].group).toEqual({ done: 1, total: 2 });
   expect((await act(c.token, { action: "read" }))?.habits).toEqual([]);
   await act(a.token, { action: "delete", id: h.id });
   expect((await read())?.habits).toHaveLength(1);
+});
+it("live subscriptions authenticate, isolate recipients, expire and carry no profile data", async () => {
+  const a = await user("liveOwner"),
+    b = await user("liveFriend"),
+    c = await user("liveOther");
+  const abort = new AbortController();
+  await expect(progressStream("missing", abort.signal)).rejects.toMatchObject({ status: 401 });
+  await act(b.token, { action: "accept", token: await invite(a.token) });
+  const h = { ...habit(), shared: true };
+  await act(a.token, h);
+  const listen = async (token: string) => {
+    const response = await progressStream(token, abort.signal);
+    const reader = response.body?.getReader();
+    const next = async () => new TextDecoder().decode((await reader?.read())?.value);
+    expect(await next()).toBe("data: ready\n\n");
+    return next;
+  };
+  try {
+    const aNext = await listen(a.token),
+      cNext = await listen(c.token);
+    const action = { action: "markFriend", id: h.id, day: b.state.today, value: true };
+    await act(b.token, action);
+    expect(await aNext()).toBe("data: read\n\n");
+    await act(b.token, { ...action, value: false });
+    expect(await aNext()).toBe("data: read\n\n");
+    abort.abort();
+    expect(await cNext()).toBe("");
+    expect(await aNext()).toBe("");
+    await act(a.token, { action: "logout" });
+    await expect(progressStream(a.token, new AbortController().signal)).rejects.toMatchObject({
+      status: 401,
+    });
+  } finally {
+    abort.abort();
+  }
 });
 it("consent, private data, challenges, feed revocation and block", async () => {
   const a = await user("alice"),

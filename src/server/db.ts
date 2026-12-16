@@ -56,3 +56,10 @@ export async function close() {
   else await db?.close();
   shared.database = undefined;
 }
+
+export async function localListener(onMessage: (uid: string) => void) {
+  shared.database ??= connect();
+  const db = await shared.database;
+  if (db instanceof Pool) throw new Error("Local listener requires PGlite");
+  return db.listen("habitlink_progress", onMessage);
+}

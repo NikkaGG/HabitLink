@@ -9,6 +9,32 @@ const {
   BOT_TOKEN,
   WEBHOOK_SECRET,
 } = process.env;
+// Verify cross-connection delivery on an isolated channel before promoting this release.
+if (VERCEL_ENV === "production" && VERCEL_GIT_COMMIT_MESSAGE?.includes("[verify-progress]")) {
+  const { Client } = await import("pg");
+  const { once } = await import("node:events");
+  const channel = `progress_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  const listener = new Client({
+    connectionString: process.env.DATABASE_URL_UNPOOLED || process.env.POSTGRES_URL_NON_POOLING,
+    connectionTimeoutMillis: 8000,
+  });
+  const writer = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 8000 });
+  try {
+    await listener.connect();
+    await writer.connect();
+    await listener.query(`LISTEN ${channel}`);
+    const [[notice]] = await Promise.all([
+      once(listener, "notification", { signal: AbortSignal.timeout(6000) }),
+      writer.query("select pg_notify($1, 'probe')", [channel]),
+    ]);
+    if (notice.channel !== channel || notice.payload !== "probe") throw new Error();
+    console.log("HabitLink live progress verified across PostgreSQL connections");
+  } catch {
+    throw new Error("HabitLink progress delivery check failed");
+  } finally {
+    await Promise.allSettled([listener.end(), writer.end()]);
+  }
+}
 // Apply the additive shared check-in migration before Vercel switches domains.
 if (VERCEL_ENV === "production" && VERCEL_GIT_COMMIT_MESSAGE?.includes("[friend-log]")) {
   const { readFile } = await import("node:fs/promises");

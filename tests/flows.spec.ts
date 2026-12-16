@@ -35,7 +35,14 @@ test("onboarding, persistence, invitation, activity and rollback", async ({ page
   await expect(other.locator(".event").filter({ hasText: "Swim 1 km" })).toHaveCount(1);
   await button(page, "Close").click();
   await button(page, "Back").click();
-  await page.route("**/api", (r) => r.abort(), { times: 1 });
+  let rejectMark = true;
+  await page.route("**/api", (r) => {
+    if (rejectMark && r.request().postDataJSON().action === "mark") {
+      rejectMark = false;
+      return r.abort();
+    }
+    return r.continue();
+  });
   const edited = button(page, "Check in Swim 1 km");
   await edited.click();
   await expect(page.getByText(/Couldn’t connect/)).toBeVisible();

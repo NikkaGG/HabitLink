@@ -4,7 +4,7 @@ import { demo, transaction, type Query } from "./db";
 import { Fault, hash, random, verify } from "./auth";
 import { draft, habits, mark, owned, people, save, time, zone, leave } from "./habits";
 import { social } from "./social";
-import { homeHabits, markFriend } from "./shared";
+import { homeHabits, markFriend, notifyProgress } from "./shared";
 import { openEntry } from "./entry";
 import { seed } from "./fixtures";
 const id = z.uuid();
@@ -117,7 +117,9 @@ export async function act(token: string, input: Record<string, unknown>) {
       case "markFriend":
       case "mark": {
         const write = input.action === "markFriend" ? markFriend : mark;
-        await write(q, me, today, id.parse(input.id), date.parse(input.day), z.boolean().parse(input.value));
+        const hid = id.parse(input.id);
+        await write(q, me, today, hid, date.parse(input.day), z.boolean().parse(input.value));
+        await notifyProgress(q, hid, me.id);
         break;
       }
       case "archive":

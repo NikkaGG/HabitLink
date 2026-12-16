@@ -30,6 +30,8 @@ export type Habit = Omit<Draft, "days" | "goal"> & {
   guest: boolean;
   sharedBy?: Person;
   group?: { done: number; total: number };
+  // Only participants whose identity is visible to the signed-in user.
+  participants?: { id: string; done: boolean }[];
 };
 export type Activity = Person & {
   seq: string;

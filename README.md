@@ -38,6 +38,8 @@ Vitest использует отдельную БД PostgreSQL в памяти �
 
 ## Telegram и развёртывание
 
+Для обновлений в реальном времени задайте DATABASE_URL_UNPOOLED или POSTGRES_URL_NON_POOLING с прямым подключением к той же базе, что DATABASE_URL. Для PostgreSQL без пула достаточно DATABASE_URL. Сервер слушает канал habitlink_progress. В Vercel метка `[verify-progress]` в сообщении коммита проверяет доставку между двумя соединениями на отдельном случайном канале до публикации.
+
 1. В BotFather создайте отдельного бота через /newbot. Разместите Next.js как Node-приложение за HTTPS с постоянным доменом. Используйте npm ci, npm run build, затем npm start. Для Vercel подойдёт Next.js preset с Node runtime и пулом PostgreSQL. Внешнее задание требуется отдельно.
 2. Скопируйте .env.example в .env для самостоятельного запуска или задайте переменные хостинга до сборки. APP_URL — полный HTTPS origin без пути и конечного слеша. BOT_USERNAME — без @. BOT_TOKEN, DATABASE_URL и WEBHOOK_SECRET остаются на сервере. Сгенерируйте случайный секрет webhook из 32 и более букв и цифр. NEXT_PUBLIC_NAME задайте одинаковым во всех процессах. Не храните рабочие секреты в git.
 3. Предоставьте отдельную PostgreSQL с TLS и резервным копированием. Выполните npm run migrate под ролью с DDL, затем используйте ограниченную роль с CRUD для схемы и USAGE для последовательностей. Для локального внешнего PostgreSQL предусмотрен compose.yaml. Задайте POSTGRES_PASSWORD в окружении, выполните docker compose up -d postgres и укажите DATABASE_URL для tandem на 127.0.0.1:5432. При внешней БД вход требует подписанных данных Telegram.

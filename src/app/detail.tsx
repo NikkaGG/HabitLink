@@ -1,6 +1,6 @@
 import { Clock, Picker, Confirm } from "./controls";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Trophy, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trophy, Users, CircleCheck, Circle, ChevronDown } from "lucide-react";
 import { add, all, planned, rule, stats, weekday, type Habit } from "../lib/model";
 import { daysOf } from "../lib/lang";
 import { Avatar, Card, type Props } from "./views";
@@ -11,6 +11,52 @@ export function Back({ t, go, to = "home" }: Pick<Props, "go" | "t"> & { to?: st
       <ChevronLeft />
       {t("back")}
     </button>
+  );
+}
+function TodayGroup({ s, h, t }: Pick<Props, "s" | "t"> & { h: Habit }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!h.group) return null;
+  const members = new Map(h.participants?.map((member) => [member.id, member.done]));
+  const rows = [
+    { person: s.me, done: h.logs.includes(s.today) },
+    ...s.friends
+      .filter((friend) => members.has(friend.id))
+      .map((friend) => ({ person: friend, done: members.get(friend.id) })),
+  ];
+  const otherCount = h.group.total - rows.length;
+  const otherDone = h.group.done - rows.filter((row) => row.done).length;
+  return (
+    <section className="progressList" aria-label={t("today")} aria-live="polite">
+      <div className="progressHead">
+        <strong>{t("today")}</strong>
+        <span>
+          {t("together")} {h.group.done}/{h.group.total}
+        </span>
+      </div>
+      {rows.slice(0, expanded ? rows.length : 3).map(({ person, done }) => (
+        <div className="progressMember" key={person.id} data-done={!!done}>
+          <Avatar p={person} />
+          <strong>{person.id === s.me.id ? t("you") : person.name}</strong>
+          <span>
+            {done ? <CircleCheck size={17} aria-hidden /> : <Circle size={16} aria-hidden />}
+            {t(done ? "checkedToday" : "notYet")}
+          </span>
+        </div>
+      ))}
+      {rows.length > 3 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {t(expanded ? "lessPeople" : "showPeople")} <ChevronDown size={16} aria-hidden />
+        </button>
+      )}
+      {otherCount > 0 && (
+        <div className="progressHead">
+          <span>{t("others")}</span>
+          <span>
+            {otherDone}/{otherCount}
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
 export function Detail(props: Props & { h: Habit }) {
@@ -36,16 +82,7 @@ export function Detail(props: Props & { h: Habit }) {
           }
         />
       </section>
-      {h.group && (
-        <div className="line dailyResult">
-          <span>
-            {t("you")} · {t("today")} {Number(h.logs.includes(s.today))}/1
-          </span>
-          <span>
-            {t("together")} {h.group.done}/{h.group.total}
-          </span>
-        </div>
-      )}
+      {h.group && <TodayGroup s={s} h={h} t={t} />}
       <div className="metrics">
         {(["streak", "best", "rate"] as const).map((k, i) => (
           <div key={k}>
