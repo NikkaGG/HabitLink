@@ -59,6 +59,7 @@ nav button[aria-current="page"] {
   background: #232325cb;
 }
 .card {
+  container-type: inline-size;
   background:
     linear-gradient(165deg, #ffffff04, transparent 32%),
     linear-gradient(
@@ -99,6 +100,83 @@ nav button[aria-current="page"] {
   height: 1px;
   clip-path: inset(50%);
   overflow: hidden;
+}
+.faceStatus {
+  --face-size: 32px;
+  position: absolute;
+  right: 53px;
+  top: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding-right: 3px;
+  justify-content: flex-end;
+  border-radius: 22px;
+}
+.faceBadge {
+  position: relative;
+}
+.faceBadge .avatar {
+  width: var(--face-size);
+  height: var(--face-size);
+  background: color-mix(in srgb, var(--ink) 18%, #252525);
+}
+:where(.faceBadge, .progressMember) .avatar img:not([src^="/"]) {
+  width: 100%;
+  height: 100%;
+}
+.faceBadge + .faceBadge {
+  margin-left: -4px;
+}
+.faceMark {
+  position: absolute;
+  right: -1px;
+  bottom: -2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #323940;
+  border: 2px solid #c2cbd3;
+  box-shadow: 0 0 0 1.5px var(--start);
+}
+.faceBadge[data-done="true"] .faceMark {
+  background: #65e5ac;
+  color: #073f32;
+  border: 0;
+}
+.faceMore {
+  min-width: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.faceMoreSmall {
+  display: none;
+}
+.card:not(:first-child) .faceStatus:has(.faceMore) {
+  --face-size: 27px;
+}
+@media (max-width: 374px) {
+  .faceStatus {
+    --face-size: 28px;
+    top: 6px;
+    right: 50px;
+  }
+}
+@container (width < 170px) {
+  .faceStatus {
+    --face-size: 24px;
+  }
+  .faceBadge:has(+ .faceMore),
+  .faceMoreRegular {
+    display: none;
+  }
+  .faceMoreSmall {
+    display: inline;
+  }
 }
 .progressList {
   padding: 12px 15px 8px;
@@ -204,7 +282,7 @@ fieldset .picker ~ .picker {
   background: #05081266;
   backdrop-filter: blur(5px);
 }
-.sheet section {
+.sheet > section {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -212,6 +290,14 @@ fieldset .picker ~ .picker {
 }
 .sheet .line h2 {
   font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.sheet .progressList {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 main:has(> form, > .stack) {
   background:
@@ -258,6 +344,9 @@ form > .primary,
 }
 .sheet {
   scrollbar-width: none;
+}
+.card .sheet {
+  color: #fafafa;
 }
 .optionFrame {
   position: relative;
@@ -404,6 +493,9 @@ form input[type="checkbox"]:checked::before {
   color: var(--muted);
   opacity: 1;
 }
+[data-theme="light"] .card .sheet {
+  color: #18222e;
+}
 [data-theme="light"] .metrics b {
   color: inherit;
 }
@@ -472,7 +564,7 @@ form input[type="checkbox"]:checked::before {
   .sheet .options {
     max-height: 36dvh;
   }
-  .sheet section {
+  .sheet > section {
     gap: 6px;
   }
 }

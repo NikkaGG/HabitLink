@@ -3,6 +3,9 @@ import {
   BookOpen,
   Carrot,
   Check,
+  CircleCheck,
+  Circle,
+  ChevronDown,
   Droplets,
   Dumbbell,
   Flame,
@@ -17,7 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Clock, Picker } from "./controls";
+import { Clock, Picker, Sheet } from "./controls";
 import Image from "next/image";
 import { useState } from "react";
 import { all, add, rule, planned, stats, type Person, type Habit, type State } from "../lib/model";
@@ -116,15 +119,106 @@ export function Header({ s, t, title, plus }: { s: State; t: T; title: string; p
     </header>
   );
 }
+type GroupProps = Pick<Props, "s" | "t"> & { h: Habit };
+function visibleFriends(s: State, h: Habit) {
+  const friends = new Map(s.friends.map((friend) => [friend.id, friend]));
+  return (h.participants ?? []).flatMap(({ id, done }) => {
+    const person = friends.get(id);
+    return person ? [{ person, done }] : [];
+  });
+}
+
+function CardFaces({ s, h, t, limit }: GroupProps & { limit: number }) {
+  const friends = visibleFriends(s, h);
+  if (!friends.length) return null;
+  // Keep avatars in place unless some of the group would be hidden behind the counter.
+  if (friends.length > limit) friends.sort((a, b) => Number(b.done) - Number(a.done));
+  const shown = friends.slice(0, limit);
+  const status = ({ person, done }: (typeof friends)[number]) =>
+    `${person.name} — ${t(done ? "checkedToday" : "notYet")}`;
+  return (
+    <Sheet
+      kind="faceStatus"
+      t={t}
+      label={`${t("team")} · ${h.name}`}
+      description={shown.map(status).join(", ")}
+      trigger={
+        <>
+          {shown.map((row) => (
+            <span key={row.person.id} className="faceBadge" data-done={row.done} title={status(row)}>
+              <Avatar p={row.person} />
+              <span aria-hidden className="faceMark">
+                {row.done && <Check size={11} strokeWidth={3.5} />}
+              </span>
+            </span>
+          ))}
+          {friends.length > limit && (
+            <span className="faceMore">
+              <span className="faceMoreRegular">+{friends.length - limit}</span>
+              <span className="faceMoreSmall">+{friends.length - limit + 1}</span>
+            </span>
+          )}
+        </>
+      }
+    >
+      {() => <TodayGroup s={s} h={h} t={t} full />}
+    </Sheet>
+  );
+}
+
+export function TodayGroup({ s, h, t, full = false }: GroupProps & { full?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!h.group) return null;
+  const rows = [{ person: s.me, done: h.logs.includes(s.today) }, ...visibleFriends(s, h)];
+  const otherCount = h.group.total - rows.length;
+  const otherDone = h.group.done - rows.filter((row) => row.done).length;
+  return (
+    <section className="progressList" aria-label={t("today")} aria-live="polite">
+      <div className="progressHead">
+        <strong>{t("today")}</strong>
+        <span>
+          {t("together")} {h.group.done}/{h.group.total}
+        </span>
+      </div>
+      {rows.slice(0, full || expanded ? rows.length : 3).map(({ person, done }) => (
+        <div className="progressMember" key={person.id} data-done={!!done}>
+          <Avatar p={person} />
+          <strong>{person.id === s.me.id ? t("you") : person.name}</strong>
+          <span>
+            {done ? <CircleCheck size={17} aria-hidden /> : <Circle size={16} aria-hidden />}
+            {t(done ? "checkedToday" : "notYet")}
+          </span>
+        </div>
+      ))}
+      {!full && rows.length > 3 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {t(expanded ? "lessPeople" : "showPeople")} <ChevronDown size={16} aria-hidden />
+        </button>
+      )}
+      {otherCount > 0 && (
+        <div className="progressHead">
+          <span>{t("others")}</span>
+          <span>
+            {otherDone}/{otherCount}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
 export function Card({
   h,
   open,
+  wide,
   mark,
   marking,
   s,
   t,
   busy,
-}: { h: Habit; open?: () => void; mark?: () => void } & Pick<Props, "s" | "t" | "busy" | "marking">) {
+}: { h: Habit; open?: () => void; wide?: boolean; mark?: () => void } & Pick<
+  Props,
+  "s" | "t" | "busy" | "marking"
+>) {
   const r = rule(h, s.today),
     ok = h.logs.includes(s.today),
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
@@ -159,7 +253,11 @@ export function Card({
           ))}
         </span>
       </button>
-      <Faces people={h.sharedBy ? [h.sharedBy] : h.peers} />
+      {open && h.group ? (
+        <CardFaces s={s} h={h} t={t} limit={wide ? 5 : 2} />
+      ) : (
+        <Faces people={h.sharedBy ? [h.sharedBy] : h.peers} />
+      )}
       <button
         type="button"
         className="tick"
@@ -186,9 +284,10 @@ export function Home(props: Props) {
     <>
       <Header s={s} t={t} title={t("home")} plus={() => go("add")} />
       <section className="grid">
-        {active.map((h) => (
+        {active.map((h, index) => (
           <Card
             {...props}
+            wide={index === 0}
             h={h}
             key={h.id}
             open={() => go("detail", h.id)}

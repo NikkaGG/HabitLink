@@ -37,7 +37,7 @@ export async function login(input: Record<string, unknown>) {
   const fixture = demo() && ["preview", "social", "custom", "gym", "feed"].includes(key);
   const user = demo()
     ? {
-        telegram: (fixture ? "sample3-" : "dev-") + key,
+        telegram: (fixture ? "sample-avatars-" : "dev-") + key,
         name: key === "feed" ? "Jacob" : fixture ? (process.env.E2E ? "Fixture" : "Alex") : key,
         photo: "/man.png",
         username: null,

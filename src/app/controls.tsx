@@ -97,8 +97,9 @@ function Options({
     </div>
   );
 }
-function Sheet({
+export function Sheet({
   label,
+  description,
   t,
   trigger,
   children,
@@ -106,6 +107,7 @@ function Sheet({
   disabled,
   kind,
 }: Base & {
+  description?: string;
   trigger: ReactNode;
   children: (close: () => void) => ReactNode;
   prepare?: () => void;
@@ -136,6 +138,7 @@ function Sheet({
         disabled={disabled}
         className={kind}
         aria-label={label}
+        aria-description={description}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={show}

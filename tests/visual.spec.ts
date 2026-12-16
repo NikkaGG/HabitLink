@@ -99,6 +99,51 @@ test("mobile references", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("home avatar check-ins fit compact cards and open a live roster", async ({ page }) => {
+  await page.goto("/?as=preview");
+  const wide = page.locator(".card").first();
+  const compact = page.locator(".card").nth(1);
+  await expect(wide.locator(".faceBadge")).toHaveCount(5);
+  await expect(wide.locator('[data-done="true"] .faceMark svg')).toHaveCount(2);
+  await expect(compact.locator(".faceMore > :visible")).toHaveText("+3");
+  await expect(compact.locator('.faceBadge[data-done="true"]')).toHaveCount(2);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, (image) => image.decode()));
+  });
+  await page.screenshot({ path: "artifacts/visual/avatar-status.png", animations: "disabled" });
+  for (const width of [320, 360, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 680 });
+    await expect(compact.locator(".faceMore > :visible")).toHaveText(width < 390 ? "+4" : "+3");
+    await expect(compact.locator(".faceBadge:visible").first()).toHaveAttribute("data-done", "true");
+    const fits = await page.locator(".faceStatus").evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        const icon = button.parentElement?.querySelector(".cardMain > svg")?.getBoundingClientRect();
+        const tick = button.parentElement?.querySelector(".tick")?.getBoundingClientRect();
+        return (
+          icon &&
+          tick &&
+          icon.right <= rect.left &&
+          tick.left >= rect.right &&
+          rect.width >= 44 &&
+          rect.height >= 44
+        );
+      }),
+    );
+    expect(fits, `separate targets at ${width}px`).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await compact.locator(".faceMore").click();
+  const roster = page.getByRole("dialog");
+  await expect(roster.locator(".progressMember")).toHaveCount(6);
+  await expect(roster.locator('.progressMember[data-done="true"]')).toHaveCount(2);
+  await page.screenshot({ path: "artifacts/visual/avatar-roster.png", animations: "disabled" });
+  await roster.getByRole("button", { name: "Close" }).click();
+  await expect(compact.locator(".tick")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".calendar")).toHaveCount(0);
+});
+
 test("detail, challenge, settings and friend profile layouts", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   async function capture(name: string) {
