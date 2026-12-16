@@ -3,6 +3,7 @@ export const extra = {
   fortnight: ["hit 14-day streak for", "серия в 14 дней"],
   done: ["completed habit", "привычка выполнена"],
   join: ["joined habit", "в команде"],
+  shared: ["shared a habit", "делится привычкой"],
   friend: ["is now your friend", "теперь ваш друг"],
   namedFriend: ["is now {name}’s friend", "теперь дружит с пользователем {name}"],
   today: ["Today", "Сегодня"],
@@ -44,7 +45,7 @@ export const extra = {
   link: ["Copy link", "Скопировать ссылку"],
   copied: ["Link copied", "Ссылка скопирована"],
   linkError: ["Invitation unavailable or expired", "Приглашение недоступно или истекло"],
-  noShared: ["No shared habits", "Нет общих привычек"],
+  noShared: ["No habits visible to friends", "Нет открытых привычек"],
   confirm: ["This can’t be undone.", "Это действие нельзя отменить."],
   publicNote: [
     "Joining creates a habit visible to your friends.",

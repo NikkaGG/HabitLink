@@ -101,6 +101,59 @@ for (const viaBot of [false, true]) {
     await expect(b.locator("main").getByRole("alert")).toContainText("expired");
   });
 }
+test("friends see a shared habit before check-in, then lose access when hidden", async ({
+  page,
+  context,
+}) => {
+  await webview(page, "Alice");
+  await button(page, "Get started").click();
+  await button(page, "Friends").click();
+  await button(page, "Invite a friend").click();
+  await button(page, "Invite a friend").click();
+  const link = await page.getByLabel("Copy link").inputValue();
+  await button(page, "Close").click();
+  await button(page, "My habits").click();
+  const b = await context.newPage();
+  await webview(b, "Bob", new URL(link).searchParams.get("startapp") || "");
+  await button(b, "Get started").click();
+  await button(b, "Accept").click();
+  await button(b, "Alice").click();
+  await expect(b.getByText("No habits visible to friends")).toBeVisible();
+  await button(page, "New habit").click();
+  await page.getByPlaceholder("Habit name").fill("Evening walk");
+  const toggle = page.getByLabel("Visible to friends");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await button(page, "Save").click();
+  await expect(button(page, "Check in Evening walk")).toHaveAttribute("aria-pressed", "false");
+  const resume = () => b.evaluate(() => window.dispatchEvent(new Event("activated")));
+  await resume();
+  await expect(b.getByText("Evening walk", { exact: false })).toBeVisible();
+  await button(b, "Back").click();
+  await expect(button(b, "Alice")).toContainText("Evening walk");
+  await button(b, "Activity").click();
+  const event = b.locator(".event").filter({ hasText: "Evening walk" });
+  await expect(event).toContainText("shared a habit");
+  await b.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390]) {
+    await b.setViewportSize({ width, height: 680 });
+    expect(await b.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await b.screenshot({ path: "artifacts/visual/shared-event.png", animations: "disabled" });
+  await page.getByText("Evening walk", { exact: true }).click();
+  await button(page, "Edit habit").click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await button(page, "Save").click();
+  await expect(button(page, "Edit habit")).toBeVisible();
+  await resume();
+  await expect(event).toHaveCount(0);
+  await button(b, "Friends").click();
+  await expect(button(b, "Alice")).not.toContainText("Evening walk");
+  await button(b, "Alice").click();
+  await expect(b.getByText("No habits visible to friends")).toBeVisible();
+});
 test("expired Telegram launch", async ({ page }) => {
   await webview(page, "Alice", "", 700);
   await expect(page.getByText(/Session expired/)).toBeVisible();

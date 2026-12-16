@@ -270,11 +270,10 @@ export default function Page() {
   }, [view, id]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: preserve forms across background changes
   useEffect(() => {
-    if (!s?.me.onboard || !["home", "friends", "detail"].includes(view)) return;
+    if (!s?.me.onboard || !["home", "detail"].includes(view)) return;
     const refresh = () => {
       if (!document.hidden) send({ action: "read" });
     };
-    if (view === "friends") refresh();
     document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, 60000);
     return () => {
@@ -368,7 +367,7 @@ export default function Page() {
       ) : view === "activity" ? (
         <Feed {...props} presentation={poster && s.demo} />
       ) : view === "profile" ? (
-        <Profile {...props} id={id} />
+        <Profile key={id} {...props} id={id} />
       ) : view === "accept" ? (
         <Accept {...props} token={pending} error={error} />
       ) : view === "invite" || view === "challenge" ? (

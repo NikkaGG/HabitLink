@@ -2,7 +2,7 @@ import { z } from "zod";
 import { add, local, rule, stats, type Me, type State } from "../lib/model";
 import { Fault, hash, random } from "./auth";
 import { demo, type Query } from "./db";
-import { create, habits, owned, people } from "./habits";
+import { create, habits, owned } from "./habits";
 
 export function link(start: string) {
   if (demo()) return `/?startapp=${start}`;
@@ -94,23 +94,30 @@ export async function social(
         await q("delete from blocked where actor=$1 and target=$2", [actor, other]);
         return {};
       }
-      if (!(await people(q, actor)).some((x) => x.id === other)) throw new Fault(404);
       if (input.action === "profile") {
-        const [{ zone }] = await q("select zone from person where id=$1", [other]);
+        const [friend] = await q(
+          `select p.zone from person p join relation r
+           on r.a=least(p.id,$1::uuid) and r.b=greatest(p.id,$1::uuid)
+           where p.id=$2 for share of r`,
+          [actor, other],
+        );
+        if (!friend) throw new Fault(404);
+        const day = local(friend.zone).day;
         return {
           profile: (await habits(q, other, true)).map((h) => ({
             id: h.id,
             name: h.name,
             icon: h.icon,
-            ...stats(h, local(zone).day),
+            ...stats(h, day),
           })),
         };
       }
+      const removed = await q(
+        "delete from relation where a=least($1::uuid,$2::uuid) and b=greatest($1::uuid,$2::uuid) returning a",
+        [actor, other],
+      );
+      if (!removed.length) throw new Fault(404);
       await q("delete from event where kind='friend' and actor in ($1,$2) and recipient in ($1,$2)", [
-        actor,
-        other,
-      ]);
-      await q("delete from relation where a=least($1::uuid,$2::uuid) and b=greatest($1::uuid,$2::uuid)", [
         actor,
         other,
       ]);
@@ -134,6 +141,7 @@ export async function social(
  join person p on e.actor=p.id join relation r on r.a=least(p.id,$1::uuid) and r.b=greatest(p.id,$1::uuid)
  left join habit h on h.id=e.hid and h.owner=p.id
  where ($2::bigint is null or e.id<$2) and (h.shared and not h.archived or e.kind='friend' and e.recipient=$1)
+ and (e.kind<>'shared' or e.at>=r.at)
  order by e.id desc limit 20`,
           [actor, before],
         ),

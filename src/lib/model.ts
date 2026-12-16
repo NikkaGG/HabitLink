@@ -41,7 +41,7 @@ export type State = {
   me: Me;
   today: string;
   habits: Habit[];
-  friends: Person[];
+  friends: (Person & { latestHabit?: string | null })[];
   blocked: Person[];
   badges: { kind: string; earned: string }[];
   demo: boolean;

@@ -86,11 +86,13 @@ export async function leave(q: Query, id: string) {
   await q("delete from member where hid=$1", [id]);
 }
 export async function save(q: Query, me: Me, today: string, id: string, d: Draft, isNew: boolean) {
+  let newlyShared = d.shared;
   if (isNew) {
     if ((await q("select 1 from habit where id=$1 and owner=$2", [id, me.id])).length) return;
     await create(q, me.id, d, today, id);
   } else {
     const h = await owned(q, me.id, id);
+    newlyShared = d.shared && !h.shared && !h.archived;
     const prev = rule(h, today);
     const since = prev.goal || d.goal ? add(monday(today), 7) : add(today, 1);
     if (h.finish && (prev.goal !== d.goal || prev.days.join() !== d.days.join())) throw new Fault(409);
@@ -102,11 +104,16 @@ export async function save(q: Query, me: Me, today: string, id: string, d: Draft
       d.shared,
       d.reminder,
     ]);
-    if (!d.shared) await leave(q, id);
+    if (!d.shared) {
+      await leave(q, id);
+      if (h.shared) await q("delete from event where hid=$1 and kind='shared'", [id]);
+    }
     await q("delete from schedule where hid=$1 and since>$2", [id, today]);
     if (prev.goal !== d.goal || prev.days.join() !== d.days.join())
       await q("insert into schedule values($1,$2,$3,$4)", [id, since, d.days, d.goal]);
   }
+  // Keep day NULL so undoing a check-in never removes the sharing event.
+  if (newlyShared) await q("insert into event(actor,hid,kind) values($1,$2,'shared')", [me.id, id]);
 }
 export async function mark(q: Query, me: Me, today: string, id: string, day: string, value: boolean) {
   const h = await owned(q, me.id, id);
@@ -139,7 +146,11 @@ export async function people(q: Query, uid: string, blocks = false) {
   return q<Person>(
     blocks
       ? "select id,name,photo from person join blocked on target=id where actor=$1"
-      : `select id,name,photo from person join relation on id in(a,b) where $1 in(a,b) and id<>$1 order by at`,
+      : `select p.id,p.name,p.photo,
+ (select h.name from habit h where h.owner=p.id and h.shared and not h.archived
+  order by h.ord desc limit 1) as "latestHabit"
+ from person p join relation r on p.id in(r.a,r.b)
+ where $1 in(r.a,r.b) and p.id<>$1 order by r.at`,
     [uid],
   );
 }

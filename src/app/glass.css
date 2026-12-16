@@ -233,6 +233,21 @@ form > .primary,
 .clock .options {
   max-height: 32dvh;
 }
+.person.friendRow > svg {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.friendHabit {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 20px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .person > span:not(.avatar),
 .event .activityHabit {
   min-width: 0;

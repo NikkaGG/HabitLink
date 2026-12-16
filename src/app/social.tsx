@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef, useMemo } from "react";
-import { Copy, Send, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
+import { useEffect, useEffectEvent, useState, useRef, useMemo } from "react";
+import { ChevronRight, Copy, Send, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
 import { add, type Activity, type Habit, local } from "../lib/model";
 import type { Key } from "../lib/lang";
 import { telegram } from "../lib/telegram";
@@ -170,7 +170,34 @@ export function Accept({ s, t, send, go, token, busy, error }: Props & { token: 
     </section>
   );
 }
-export function Friends({ s, t, go, enterInvite, busy }: Props) {
+// Refresh the visible social screen without interrupting navigation or form edits.
+function useSocialRefresh(load: () => Promise<unknown>) {
+  const latest = useEffectEvent(load);
+  const pending = useRef(false);
+  useEffect(() => {
+    const refresh = async () => {
+      if (pending.current || document.hidden) return;
+      pending.current = true;
+      try {
+        await latest();
+      } finally {
+        pending.current = false;
+      }
+    };
+    const app = telegram();
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    app?.onEvent("activated", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      app?.offEvent("activated", refresh);
+    };
+  }, []);
+}
+export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
+  useSocialRefresh(() => send({ action: "read" }));
   const [link, setLink] = useState("");
   const code = link
     .trim()
@@ -180,9 +207,24 @@ export function Friends({ s, t, go, enterInvite, busy }: Props) {
       <Header s={s} t={t} title={t("friends")} />
       {!s.friends.length && <p>{t("nobody")}</p>}
       {s.friends.map((p) => (
-        <button className="person" type="button" key={p.id} onClick={() => go("profile", p.id)}>
+        <button
+          className="person friendRow"
+          type="button"
+          key={p.id}
+          onClick={() => go("profile", p.id)}
+          aria-label={p.name}
+          aria-describedby={p.latestHabit ? p.id : undefined}
+        >
           <Avatar p={p} />
-          {p.name}
+          <span>
+            <span>{p.name}</span>
+            {p.latestHabit && (
+              <span id={p.id} className="friendHabit">
+                {p.latestHabit}
+              </span>
+            )}
+          </span>
+          <ChevronRight size={18} aria-hidden />
         </button>
       ))}
       <button type="button" className="invite" disabled={busy} onClick={() => go("invite", "")}>
@@ -215,16 +257,10 @@ export function Friends({ s, t, go, enterInvite, busy }: Props) {
 export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string }) {
   const p = s.friends.find((x) => x.id === id) ?? feedCache?.find((x) => x.id === id);
   const [profile, setProfile] = useState<Props["s"]["profile"]>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the selected friend changes
-  useEffect(() => {
-    let active = true;
-    send({ action: "profile", id }).then((result) => {
-      if (active) setProfile(result?.profile);
-    });
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  useSocialRefresh(async () => {
+    const result = await send({ action: "profile", id });
+    setProfile(result?.profile);
+  });
   return (
     <section className="stack">
       <Back t={t} go={go} to="friends" />
@@ -255,26 +291,26 @@ export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string 
 export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & { presentation: boolean }) {
   const [list, set] = useState<Activity[]>(feedCache || []),
     [more, has] = useState(feedCache?.length === 20),
-    started = useRef(false);
+    fetching = useRef(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   async function load(initial = false) {
+    if (fetching.current) return;
+    fetching.current = true;
     setLoading(true);
     const data = await send({ action: "feed", before: initial ? undefined : list.at(-1)?.seq });
+    fetching.current = false;
     setLoading(false);
     setFailed(!data?.feed);
     if (data?.feed) {
       has(data.feed.length === 20);
       set(initial ? data.feed : [...list, ...data.feed]);
-    }
+    } else if (initial) set([]);
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: initial page
-  useEffect(() => {
-    if (!started.current) {
-      started.current = true;
-      load(true);
-    }
-  }, []);
+  useSocialRefresh(async () => {
+    // Don't discard older pages while reading history.
+    if (list.length <= 20 || window.scrollY === 0) await load(true);
+  });
   return (
     <>
       <Header s={s} t={t} title={t("activity")} />
@@ -294,7 +330,7 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
               <Avatar p={a} />
               <span>
                 <strong>{a.name}</strong>
-                <span className={["first", "fortnight"].includes(a.kind) ? "desc long" : "desc"}>
+                <span className={["first", "fortnight", "shared"].includes(a.kind) ? "desc long" : "desc"}>
                   {presentation && a.kind === "friend"
                     ? t("namedFriend").replace("{name}", () => s.me.name)
                     : t(a.kind as Key)}{" "}

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createHmac, randomUUID } from "node:crypto";
-import { act, login } from "../src/server/service";
+import { act, login, socialPage } from "../src/server/service";
 import { close, transaction } from "../src/server/db";
 import { POST as webhook } from "../src/app/api/bot/route";
 import { verify } from "../src/server/auth";
@@ -171,6 +171,48 @@ it("ownership, concurrent check-ins, undo, backdating and versions", async () =>
   await expect(invite(a.token, { id: h.id })).rejects.toThrow();
   await act(a.token, { action: "deleteAccount" });
   await expect(act(a.token, { action: "read" })).rejects.toThrow();
+});
+it("shared habits appear before check-in and disappear on revocation", async () => {
+  const a = await user("owner"),
+    b = await user("reader"),
+    outsider = await user("outsider");
+  const profile = { action: "profile", id: a.state.me.id };
+  const read = () => act(b.token, { action: "read" });
+  const visible = async () => (await socialPage(b.token, profile)).profile?.map((h) => h.name);
+  const feed = async (token = b.token) =>
+    (await socialPage(token, { action: "feed" })).feed?.filter((e) => e.habit);
+  await act(b.token, { action: "accept", token: await invite(a.token) });
+  const h = { ...habit(), shared: true, reminder: "08:00" };
+  await act(a.token, h);
+  await act(a.token, h);
+  await act(a.token, { ...habit(), name: "Private" });
+  expect(await visible()).toEqual(["Walk"]);
+  expect(await feed()).toMatchObject([{ kind: "shared", habit: "Walk" }]);
+  expect((await read())?.friends[0].latestHabit).toBe("Walk");
+  expect((await read())?.habits).toEqual([]);
+  expect(await feed(outsider.token)).toEqual([]);
+  await expect(socialPage(outsider.token, profile)).rejects.toMatchObject({ status: 404 });
+  const edit = { ...h, action: "edit", name: "Run" };
+  await act(a.token, edit);
+  expect(await feed()).toMatchObject([{ kind: "shared", habit: "Run" }]);
+  await act(a.token, { action: "mark", id: h.id, day: a.state.today, value: true });
+  await act(a.token, { action: "mark", id: h.id, day: a.state.today, value: false });
+  expect(await feed()).toHaveLength(1);
+  await act(a.token, { ...edit, shared: false });
+  expect(await visible()).toEqual([]);
+  expect(await feed()).toEqual([]);
+  expect((await read())?.friends[0].latestHabit).toBeNull();
+  await act(a.token, edit);
+  expect(await feed()).toMatchObject([{ kind: "shared", habit: "Run" }]);
+  await act(a.token, { action: "archive", id: h.id });
+  expect(await visible()).toEqual([]);
+  expect(await feed()).toEqual([]);
+  expect((await read())?.friends[0].latestHabit).toBeNull();
+  await act(a.token, { action: "archive", id: h.id });
+  await act(b.token, { ...profile, action: "block" });
+  await expect(visible()).rejects.toMatchObject({ status: 404 });
+  expect(await feed()).toEqual([]);
+  expect((await read())?.friends).toEqual([]);
 });
 it("consent, private data, challenges, feed revocation and block", async () => {
   const a = await user("alice"),
