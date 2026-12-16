@@ -235,9 +235,12 @@ export function Card({
   const r = rule(h, s.today),
     ok = h.logs.includes(s.today),
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
-  const { created, logs, versions } = h;
+  const { created, logs, versions, archived, pauses, archiveUnknownBefore } = h;
   const { today } = s;
-  const { streak } = useMemo(() => stats({ created, logs, versions }, today), [created, logs, versions, today]);
+  const { streak } = useMemo(
+    () => stats({ created, logs, versions, archived, pauses, archiveUnknownBefore }, today),
+    [created, logs, versions, archived, pauses, archiveUnknownBefore, today],
+  );
   const pending = !!marking?.has(h.id);
   const progress = `${t("lastSeven")}: ${count}/7`;
   return (
@@ -470,10 +473,12 @@ export function Editor({ h, s, t, send, back, busy }: Props & { h?: Habit }) {
           </fieldset>
         </div>
       </details>
-      <label>
-        {t("share")}
-        <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-      </label>
+      {(!h?.teamCopy || h.guest) && (
+        <label>
+          {t(h?.guest ? "teamParticipation" : "share")}
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+        </label>
+      )}
       <div className="line">
         {t("remind")}
         <Clock t={t} label={t("remind")} optional value={time} onChange={setTime} />

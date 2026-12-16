@@ -169,7 +169,7 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.calendarGrid :is([data-day="future"], [data-day="off"]) {
+.calendarGrid :is([data-day="future"], [data-day="off"], [data-day="paused"], [data-day="unknown"]) {
   color: var(--muted);
   background: transparent;
 }

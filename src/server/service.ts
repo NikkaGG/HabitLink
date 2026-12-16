@@ -3,6 +3,7 @@ import { local, type Me, type State } from "../lib/model";
 import { demo, transaction, type Query } from "./db";
 import { Fault, hash, random, verify } from "./auth";
 import { draft, habits, mark, owned, people, save, time, zone, leave } from "./habits";
+import { toggleArchive } from "./habitHistory";
 import { social } from "./social";
 import { homeHabits, markFriend, notifyProgress } from "./shared";
 import { openEntry } from "./entry";
@@ -126,10 +127,10 @@ export async function act(token: string, input: Record<string, unknown>) {
       case "delete":
       case "leave": {
         const hid = id.parse(input.id);
-        await owned(q, me.id, hid);
-        await leave(q, hid);
+        const habit = await owned(q, me.id, hid);
+        if (input.action !== "archive" || !habit.archived) await leave(q, hid);
         if (input.action === "delete") await q("delete from habit where id=$1", [hid]);
-        if (input.action === "archive") await q("update habit set archived=not archived where id=$1", [hid]);
+        if (input.action === "archive") await toggleArchive(q, habit, today);
         break;
       }
       default: {

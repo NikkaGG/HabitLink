@@ -44,6 +44,13 @@ export const extra = {
   goalThisWeek: ["This week’s goal", "Цель на этой неделе"],
   calendarMissed: ["Missed", "Пропущено"],
   calendarOff: ["Not scheduled", "Не в плане"],
+  calendarPaused: ["Paused", "На паузе"],
+  calendarUnknown: ["No archive date recorded", "Дата паузы неизвестна"],
+  legacyArchiveUnknown: [
+    "Statistics are unavailable because the archive date wasn’t recorded.",
+    "Статистика недоступна: дата помещения в архив не записана.",
+  ],
+  archiveStatsSince: ["Statistics since restoration:", "Статистика с даты восстановления:"],
   calendarFuture: ["Upcoming", "Впереди"],
   calendarLegend: ["Calendar legend", "Обозначения календаря"],
   editCalendarMark: ["Tap an available date to change its check-in.", "Нажмите на доступную дату, чтобы изменить отметку."],
@@ -75,8 +82,8 @@ export const extra = {
   noShared: ["No habits visible to friends", "Нет открытых привычек"],
   confirm: ["This can’t be undone.", "Это действие нельзя отменить."],
   publicNote: [
-    "Joining creates a habit visible to your friends.",
-    "При вступлении привычка станет видна вашим друзьям.",
+    "Your team check-ins are visible to friends in this team. If you leave, your copy and check-ins stay private.",
+    "Отметки видят друзья из этой команды. Если вы выйдете, копия привычки и отметки останутся только у вас.",
   ],
   change: [
     "Schedule changes start tomorrow, or next Monday for weekly goals.",
@@ -85,6 +92,8 @@ export const extra = {
   enable: ["Enable Telegram reminders in Profile.", "Включите напоминания Telegram в профиле."],
   denied: ["Telegram access was not granted.", "Telegram не разрешил отправку."],
   private: ["Edit to share this habit with friends.", "Откройте доступ друзьям в настройках привычки."],
+  detachedTeamPrivate: ["This copy and its check-ins are only visible to you.", "Эта копия и её отметки видны только вам."],
+  teamParticipation: ["Participate in this team", "Участвовать в этой команде"],
   weeks: ["weeks", "нед."],
   checks: ["check-ins", "отметок"],
   noLink: ["This link works once for 48 hours.", "Ссылка одноразовая и действует 48 часов."],

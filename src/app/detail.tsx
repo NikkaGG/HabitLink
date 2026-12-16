@@ -1,7 +1,17 @@
 import { Clock, Picker, Confirm } from "./controls";
 import { useId, useState } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Minus, Pencil, Trophy, Users } from "lucide-react";
-import { add, all, planned, rule, stats, timePattern, weekday, type Habit } from "../lib/model";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, HelpCircle, Minus, Pause, Pencil, Trophy, Users } from "lucide-react";
+import {
+  add,
+  all,
+  legacyArchive,
+  planned,
+  rule,
+  stats,
+  timePattern,
+  weekday,
+  type Habit,
+} from "../lib/model";
 import { calendarDayState, weekTowardGoal, type CalendarDayState } from "../lib/habitCalendar";
 import { daysOf } from "../lib/lang";
 import { Avatar, Glyph, TodayGroup, type Props } from "./views";
@@ -20,12 +30,16 @@ const calendarStatus = {
   missed: "calendarMissed",
   off: "calendarOff",
   future: "calendarFuture",
+  paused: "calendarPaused",
+  unknown: "calendarUnknown",
 } as const;
 
 function DayMark({ state }: { state: CalendarDayState }) {
   if (state === "done") return <Check size={12} strokeWidth={3} aria-hidden />;
   if (state === "open") return <Circle size={6} strokeWidth={2.5} aria-hidden />;
   if (state === "missed") return <span className="calendarDot" aria-hidden />;
+  if (state === "paused") return <Pause size={11} aria-hidden />;
+  if (state === "unknown") return <HelpCircle size={11} aria-hidden />;
   if (state === "off") return <Minus size={10} aria-hidden />;
   return null;
 }
@@ -37,6 +51,7 @@ export function Detail(props: Props & { h: Habit }) {
   const next = `${add(month, 32).slice(0, 7)}-01`;
   const prev = `${add(month, -1).slice(0, 7)}-01`;
   const result = stats(h, s.today);
+  const missingArchiveDate = legacyArchive(h);
   const end = h.finish || s.today;
   const count = h.logs.filter((d) => d >= (h.joined || h.created) && d <= end).length;
   const pending = h.versions.find((v) => v.since > s.today);
@@ -60,7 +75,7 @@ export function Detail(props: Props & { h: Habit }) {
     const day = add(month, i);
     return { day, state: calendarDayState(h, day, s.today) };
   });
-  const legend = (["done", "missed", "open", "off", "future"] as const).filter(
+  const legend = (["done", "missed", "open", "off", "paused", "unknown", "future"] as const).filter(
     (state) => state === "done" || monthDays.some((d) => d.state === state),
   );
   return (
@@ -171,14 +186,25 @@ export function Detail(props: Props & { h: Habit }) {
         </ul>
         {!h.archived && <p className="calendarHint">{t("editCalendarMark")}</p>}
       </section>
-      <div className="metrics habitMetrics">
-        {(["streak", "best", "rateAllTime"] as const).map((k, i) => (
-          <div key={k}>
-            <b>{[result.streak, result.best, `${result.percent}%`][i]}</b>
-            {t(k)} {i !== 2 && !!schedule.goal && t("weeks")}
+      {missingArchiveDate ? (
+        <p className="calendarHint">{t("legacyArchiveUnknown")}</p>
+      ) : (
+        <>
+          {h.archiveUnknownBefore && (
+            <p className="calendarHint">
+              {t("archiveStatsSince")} {formatDay.format(new Date(h.archiveUnknownBefore))}
+            </p>
+          )}
+          <div className="metrics habitMetrics">
+            {(["streak", "best", "rateAllTime"] as const).map((k, i) => (
+              <div key={k}>
+                <b>{[result.streak, result.best, `${result.percent}%`][i]}</b>
+                {t(k)} {i !== 2 && !!schedule.goal && t("weeks")}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
       {h.joined && (
         <>
           <small>
@@ -231,7 +257,7 @@ export function Detail(props: Props & { h: Habit }) {
               </>
             )
           ) : (
-            <p>{t("private")}</p>
+            <p>{t(h.teamCopy ? "detachedTeamPrivate" : "private")}</p>
           )}
         </div>
       )}
@@ -256,7 +282,11 @@ export function Detail(props: Props & { h: Habit }) {
                   action={() => send({ action: "archive", id: h.id }, "home")}
                 />
               ) : (
-                <button type="button" className="row" onClick={() => send({ action: "archive", id: h.id }, "home")}>
+                <button
+                  type="button"
+                  className="row"
+                  onClick={() => send({ action: "archive", id: h.id }, "home")}
+                >
                   {t("archive")}
                 </button>
               ))}

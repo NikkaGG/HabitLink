@@ -5,7 +5,7 @@ import { close, transaction } from "../src/server/db";
 import { POST as webhook } from "../src/app/api/bot/route";
 import { verify } from "../src/server/auth";
 import { progressStream } from "../src/server/live";
-import { all, local, add, stats, planned, monday } from "../src/lib/model";
+import { all, local, add, stats, planned, monday, type State } from "../src/lib/model";
 import { quiet, tick } from "../worker/reminders";
 import { calendarDayState, weekTowardGoal } from "../src/lib/habitCalendar";
 beforeAll(() => {
@@ -437,4 +437,180 @@ it("distinguishes scheduled dates and never treats an open weekly day as missed"
   expect(calendarDayState(flexible, "2026-12-15", today)).toBe("open");
   expect(calendarDayState(flexible, "2026-12-09", today)).toBe("missed");
   expect(weekTowardGoal(flexible, today)).toEqual({ done: 2, goal: 3 });
+});
+
+function onlyHabit(state: State | null) {
+  if (state?.habits.length !== 1) throw Error("Expected exactly one habit");
+  return state.habits[0];
+}
+
+it("several departures and rejoins preserve one team copy and all of its check-ins", async () => {
+  const a = await user("lifecycleHost"),
+    b = await user("lifecycleMember"),
+    c = await user("lifecycleContact");
+  const shared = { ...habit(), name: "Together", shared: true };
+  await act(b.token, { action: "accept", token: await invite(a.token) });
+  await act(c.token, { action: "accept", token: await invite(b.token) });
+  await act(a.token, shared);
+  const day = b.state.today;
+  await act(b.token, { action: "markFriend", id: shared.id, day, value: true });
+  const join = () =>
+    invite(a.token, { id: shared.id }).then((token) => act(b.token, { action: "accept", token }));
+  const initialCopy = onlyHabit(await join());
+  expect(initialCopy).toMatchObject({ guest: true, teamCopy: true, logs: [day] });
+  // Only an actual teammate and friend should see the member's join event.
+  expect((await socialPage(a.token, { action: "feed" })).feed).toEqual(
+    expect.arrayContaining([expect.objectContaining({ habitId: initialCopy.id, kind: "join" })]),
+  );
+  const invisibleToContact = async () => {
+    const other = await act(c.token, { action: "read" });
+    expect(other?.habits).toEqual([]);
+    expect(other?.friends[0].latestHabit).toBeNull();
+    expect((await socialPage(c.token, { action: "profile", id: b.state.me.id })).profile).toEqual([]);
+    expect((await socialPage(c.token, { action: "feed" })).feed).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ habit: shared.name })]),
+    );
+  };
+  await invisibleToContact();
+  // Simulate an already-attached guest row from before the additive migration.
+  await transaction((q) => q("update habit set team_origin=null where id=$1", [initialCopy.id]));
+  await act(a.token, { action: "leave", id: shared.id });
+  const memberRead = () => act(b.token, { action: "read" });
+  expect((await memberRead())?.habits).toHaveLength(1);
+  expect((await memberRead())?.habits[0]).toMatchObject({
+    id: initialCopy.id,
+    shared: false,
+    guest: false,
+    teamCopy: true,
+    logs: [day],
+    joined: null,
+  });
+  expect((await act(a.token, { action: "read" }))?.habits).toHaveLength(1);
+  await invisibleToContact();
+  await act(b.token, { ...shared, action: "edit", id: initialCopy.id, shared: true });
+  await invisibleToContact();
+
+  expect((await join())?.habits).toMatchObject([{ id: initialCopy.id, guest: true, logs: [day] }]);
+  await act(b.token, { action: "leave", id: initialCopy.id });
+  expect((await memberRead())?.habits).toMatchObject([{ id: initialCopy.id, shared: false, guest: false }]);
+  expect((await join())?.habits).toMatchObject([{ id: initialCopy.id, guest: true, logs: [day] }]);
+  await act(a.token, { action: "remove", id: b.state.me.id });
+  expect((await memberRead())?.habits).toMatchObject([{ id: initialCopy.id, shared: false, guest: false }]);
+  expect((await join())?.habits).toMatchObject([{ id: initialCopy.id, guest: true, logs: [day] }]);
+  await act(a.token, { action: "archive", id: shared.id });
+  expect((await memberRead())?.habits).toMatchObject([{ id: initialCopy.id, shared: false, guest: false }]);
+  await act(a.token, { action: "archive", id: shared.id });
+  expect((await join())?.habits).toMatchObject([{ id: initialCopy.id, guest: true, logs: [day] }]);
+  await act(a.token, { action: "delete", id: shared.id });
+  expect((await memberRead())?.habits).toMatchObject([
+    { id: initialCopy.id, shared: false, guest: false, logs: [day] },
+  ]);
+  await invisibleToContact();
+});
+
+it("first join retains the member's past direct check-ins, not the host's", async () => {
+  const a = await user("teamHistoryHost"),
+    b = await user("teamHistoryMember");
+  const shared = { ...habit(), shared: true };
+  await act(a.token, shared);
+  await act(b.token, { action: "accept", token: await invite(a.token) });
+  const day = b.state.today;
+  const before = add(day, -3);
+  await transaction(async (q) => {
+    await q("update habit set created=$2 where id=$1", [shared.id, before]);
+    await q("update schedule set since=$2 where hid=$1", [shared.id, before]);
+    await q("update relation set at=$3::timestamptz where $1::uuid in (a,b) and $2::uuid in (a,b)", [
+      a.state.me.id,
+      b.state.me.id,
+      `${before}T00:00:00Z`,
+    ]);
+  });
+  await act(b.token, { action: "markFriend", id: shared.id, value: true, day: before });
+  await act(a.token, { action: "mark", id: shared.id, value: true, day });
+  const joined = await act(b.token, { action: "accept", token: await invite(a.token, { id: shared.id }) });
+  expect(joined?.habits).toMatchObject([{ created: before, logs: [before], joined: day }]);
+  // The historical entry and new logs remain independently owned.
+  await act(a.token, { action: "leave", id: shared.id });
+  expect((await act(b.token, { action: "read" }))?.habits).toMatchObject([{ logs: [before] }]);
+});
+
+it("archive time holds statistics and resumes them without counting paused days as misses", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const on = async (day: string) => {
+      vi.setSystemTime(new Date(`${day}T12:00:00Z`));
+      return user("timedArchive");
+    };
+    let a = await on("2026-12-10");
+    const h = habit();
+    const archive = { action: "archive", id: h.id };
+    const check = (day: string) => ({ action: "mark", id: h.id, day, value: true });
+    await act(a.token, h);
+    // A same-day pause and restore must leave today available.
+    await act(a.token, archive);
+    await act(a.token, archive);
+    await act(a.token, check(a.state.today));
+    for (const d of ["2026-12-11", "2026-12-12"]) {
+      a = await on(d);
+      await act(a.token, check(d));
+    }
+    await act(a.token, archive);
+    a = await on("2026-12-16");
+    const [archived] = a.state.habits;
+    expect(archived.pauses).toEqual([{ since: "2026-12-12", until: null }]);
+    expect(stats(archived, a.state.today)).toEqual({ streak: 3, best: 3, percent: 100 });
+    expect(calendarDayState(archived, "2026-12-12", a.state.today)).toBe("done");
+    expect(calendarDayState(archived, "2026-12-14", a.state.today)).toBe("paused");
+    const restored = await act(a.token, archive);
+    expect(restored?.habits[0].pauses).toEqual([{ since: "2026-12-12", until: "2026-12-16" }]);
+    expect(calendarDayState(onlyHabit(restored), "2026-12-16", a.state.today)).toBe("open");
+    await expect(act(a.token, check("2026-12-14"))).rejects.toMatchObject({ status: 400 });
+    const checked = await act(a.token, check(a.state.today));
+    expect(stats(onlyHabit(checked), a.state.today)).toEqual({ streak: 4, best: 4, percent: 100 });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a legacy archived habit has unknown historical days and exact statistics only after restoration", async () => {
+  const a = await user("legacyArchive");
+  const old = habit();
+  await act(a.token, old);
+  const day = a.state.today;
+  const before = add(day, -12);
+  await transaction(async (q) => {
+    await q("update habit set created=$2,archived=true where id=$1", [old.id, before]);
+    await q("update schedule set since=$2 where hid=$1", [old.id, before]);
+    await q("insert into log(hid,day) values($1,$2)", [old.id, before]);
+  });
+  const archived = onlyHabit(await act(a.token, { action: "read" }));
+  expect(calendarDayState(archived, before, day)).toBe("done");
+  expect(calendarDayState(archived, add(before, 1), day)).toBe("unknown");
+  expect(archived.archiveUnknownBefore).toBeNull();
+  expect(archived.pauses).toEqual([]);
+  const restored = await act(a.token, { action: "archive", id: old.id });
+  expect(restored?.habits[0]).toMatchObject({ archiveUnknownBefore: day, pauses: [], logs: [before] });
+  expect(calendarDayState(onlyHabit(restored), add(day, -1), day)).toBe("unknown");
+  const marked = await act(a.token, { action: "mark", id: old.id, day, value: true });
+  expect(stats(onlyHabit(marked), day)).toEqual({ streak: 1, best: 1, percent: 100 });
+});
+
+it("uses active weekdays and excludes a fully paused week from weekly streaks", () => {
+  const created = "2026-12-07";
+  const days = {
+    created,
+    logs: [created, "2026-12-09", "2026-12-18"],
+    versions: [{ since: created, days: [0, 2, 4], goal: 0 }],
+    pauses: [{ since: "2026-12-10", until: "2026-12-18" }],
+  };
+  expect(stats(days, "2026-12-18")).toEqual({ streak: 3, best: 3, percent: 100 });
+  const target = {
+    ...days,
+    logs: [created, "2026-12-08", "2026-12-21", "2026-12-22", "2026-12-23"],
+    versions: [{ since: created, days: all, goal: 3 }],
+    pauses: [{ since: "2026-12-09", until: "2026-12-21" }],
+  };
+  expect(weekTowardGoal(target, "2026-12-11")).toEqual({ done: 2, goal: 2 });
+  expect(weekTowardGoal(target, "2026-12-17")).toBeNull();
+  expect(stats(target, "2026-12-23")).toEqual({ streak: 2, best: 2, percent: 100 });
 });

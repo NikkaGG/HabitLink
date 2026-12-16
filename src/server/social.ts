@@ -3,6 +3,8 @@ import { add, local, rule, stats, type Me, type State } from "../lib/model";
 import { Fault, hash, random } from "./auth";
 import { demo, type Query } from "./db";
 import { create, habits, owned } from "./habits";
+import { toggleArchive } from "./habitHistory";
+import { detachPair, publicHabit, teamVisibleTo } from "./teamCopies";
 
 export function link(start: string) {
   if (demo()) return `/?startapp=${start}`;
@@ -23,7 +25,7 @@ export async function social(
       let tid: string | null = null;
       if (input.id) {
         const h = await owned(q, actor, uid.parse(input.id));
-        if (!h.shared || h.archived || h.guest || (h.finish && h.finish < today)) throw new Fault(403);
+        if (!h.shared || h.archived || h.teamCopy || (h.finish && h.finish < today)) throw new Fault(403);
         const finish = input.finish ? z.iso.date().parse(input.finish) : null;
         if (finish && (finish < today || finish > add(today, 365) || h.joined)) throw new Fault(400);
         if (!h.joined) {
@@ -79,11 +81,47 @@ export async function social(
         )
           throw new Fault(409);
         const d = rule(h, local(i.zone).day);
-        const hid = await create(q, actor, { ...h, ...d, reminder: null }, today);
-        await q(
-          "insert into log(hid,day) select $1,day from friend_log where hid=$2 and uid=$3 and day=$4 on conflict do nothing",
-          [hid, h.id, actor, today],
+        const [prior] = await q<{ id: string; archived: boolean }>(
+          "select id,archived from habit where owner=$1 and team_origin=$2 for update",
+          [actor, h.id],
         );
+        let hid: string;
+        if (prior) {
+          hid = prior.id;
+          if (prior.archived) await toggleArchive(q, await owned(q, actor, hid), today);
+          await q("update habit set shared=true where id=$1", [hid]);
+        } else {
+          const [history] = await q<{ first: string | null }>(
+            "select min(day) first from friend_log where hid=$1 and uid=$2 and day<=$3",
+            [h.id, actor, today],
+          );
+          const first = history.first ?? today;
+          hid = await create(q, actor, { ...h, ...rule(h, first), reminder: null }, first, undefined, h.id);
+          // Carry over only this person's check-ins and the rules that governed those dates.
+          await q(
+            "insert into schedule(hid,since,days,goal) select $1,since,days,goal from schedule where hid=$2 and since>$3 and since<$4",
+            [hid, h.id, first, today],
+          );
+          await q(
+            "insert into schedule(hid,since,days,goal) values($1,$2,$3,$4) on conflict(hid,since) do update set days=excluded.days,goal=excluded.goal",
+            [hid, today, d.days, d.goal],
+          );
+          await q(
+            "insert into log(hid,day) select $1,day from friend_log where hid=$2 and uid=$3 and day<=$4 on conflict do nothing",
+            [hid, h.id, actor, today],
+          );
+          await q(
+            `insert into habit_pause(hid,since,until)
+             select $1,greatest(since,$3),least(coalesce(until,$4),$4) from habit_pause
+             where hid=$2 and since<$4 and coalesce(until,$4)>greatest(since,$3)`,
+            [hid, h.id, first, today],
+          );
+          if (h.archiveUnknownBefore && h.archiveUnknownBefore > first)
+            await q("update habit set archive_unknown_before=$2 where id=$1", [
+              hid,
+              h.archiveUnknownBefore <= today ? h.archiveUnknownBefore : today,
+            ]);
+        }
         await q("insert into member values($1,$2,$3,$4)", [i.tid, actor, hid, today]);
         await q("insert into event(actor,hid,kind) values($1,$2,'join')", [actor, hid]);
       }
@@ -125,10 +163,7 @@ export async function social(
         actor,
         other,
       ]);
-      await q(
-        "delete from member using team,habit where member.tid=team.id and team.host=habit.id and member.uid<>habit.owner and member.uid in ($1,$2) and habit.owner in ($1,$2)",
-        [actor, other],
-      );
+      await detachPair(q, actor, other);
       if (input.action === "block")
         await q("insert into blocked values($1,$2) on conflict do nothing", [actor, other]);
       return {};
@@ -144,7 +179,10 @@ export async function social(
           `select p.id,p.name,p.photo,e.id::text seq,e.kind,h.color,h.name habit,h.id "habitId",h.icon,e.at from event e
  join person p on e.actor=p.id join relation r on r.a=least(p.id,$1::uuid) and r.b=greatest(p.id,$1::uuid)
  left join habit h on h.id=e.hid and h.owner=p.id
- where ($2::bigint is null or e.id<$2) and (h.shared and not h.archived or e.kind='friend' and e.recipient=$1)
+ where ($2::bigint is null or e.id<$2) and (
+   (${publicHabit}) or (h.shared and not h.archived and ${teamVisibleTo})
+   or e.kind='friend' and e.recipient=$1
+ )
  and (e.kind<>'shared' or e.at>=r.at)
  order by e.id desc limit 20`,
           [actor, before],

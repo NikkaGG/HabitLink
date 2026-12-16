@@ -1,10 +1,21 @@
-import { monday, planned, rule, type Habit } from "./model";
+import {
+  pausedDay,
+  planned,
+  rule,
+  unknownArchiveDay,
+  weeklyProgress,
+  type Habit,
+  type HabitHistory,
+} from "./model";
 
-type CalendarHabit = Pick<Habit, "created" | "versions" | "logs">;
-export type CalendarDayState = "done" | "open" | "missed" | "off" | "future";
+type CalendarHabit = Pick<Habit, "created" | "versions" | "logs"> & HabitHistory;
+export type CalendarDayState = "done" | "open" | "missed" | "off" | "future" | "paused" | "unknown";
 
 export function calendarDayState(habit: CalendarHabit, day: string, today: string): CalendarDayState {
   if (habit.logs.includes(day)) return "done";
+  if (day < habit.created) return "off";
+  if (pausedDay(habit, day)) return "paused";
+  if (day <= today && unknownArchiveDay(habit, day)) return "unknown";
   if (!planned(habit, day)) return "off";
   if (day > today) return "future";
   // A weekly goal does not make any one day compulsory.
@@ -12,9 +23,5 @@ export function calendarDayState(habit: CalendarHabit, day: string, today: strin
 }
 
 export function weekTowardGoal(habit: CalendarHabit, today: string) {
-  const { goal } = rule(habit, today);
-  if (!goal) return null;
-  const start = monday(today);
-  const count = new Set(habit.logs.filter((day) => day >= start && day <= today && day >= habit.created)).size;
-  return { done: Math.min(goal, count), goal };
+  return weeklyProgress(habit, today);
 }

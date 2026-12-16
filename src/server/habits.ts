@@ -15,6 +15,8 @@ import {
 } from "../lib/model";
 import type { Query } from "./db";
 import { Fault } from "./auth";
+import { historyFields } from "./habitHistory";
+import { detachHabit, publicHabit } from "./teamCopies";
 export const time = z.string().regex(timePattern);
 export const zone = z
   .string()
@@ -44,10 +46,11 @@ export async function create(
   d: Draft,
   today: string,
   id = crypto.randomUUID() as string,
+  teamOrigin: string | null = null,
 ) {
   await q(
-    "insert into habit(id,owner,name,icon,color,shared,reminder,created) values($1,$2,$3,$4,$5,$6,$7,$8)",
-    [id, uid, d.name, d.icon, d.color, d.shared, d.reminder, today],
+    "insert into habit(id,owner,name,icon,color,shared,reminder,created,team_origin) values($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [id, uid, d.name, d.icon, d.color, d.shared, d.reminder, today, teamOrigin],
   );
   await q("insert into schedule values($1,$2,$3,$4)", [id, today, d.days, d.goal]);
   return id;
@@ -55,12 +58,13 @@ export async function create(
 export async function habits(q: Query, uid: string, sharedOnly = false) {
   const rows = await q<Habit>(
     `select h.id,name,icon,color,shared,created,archived,
+ ${historyFields}, (h.team_origin is not null or coalesce(t.host<>h.id,false)) "teamCopy",
  case when $2 then null else reminder end as reminder,
  array(select day from log where hid=h.id order by day) logs,
  (select json_agg(s order by since) from schedule s where hid=h.id) versions,
  t.finish,m.joined,coalesce(t.host<>h.id,false) guest
  from habit h left join member m on m.hid=h.id left join team t on t.id=m.tid
- where owner=$1 and (not $2 or (shared and not archived)) order by ord`,
+ where owner=$1 and (not $2 or (${publicHabit})) order by ord`,
     [uid, sharedOnly],
   );
   if (!sharedOnly) {
@@ -83,6 +87,7 @@ export async function owned(q: Query, uid: string, id: string) {
   return (await habits(q, uid)).find((h) => h.id === id) as Habit;
 }
 export async function leave(q: Query, id: string) {
+  await detachHabit(q, id);
   await q("delete from team where host=$1", [id]);
   await q("delete from member where hid=$1", [id]);
 }
@@ -93,7 +98,8 @@ export async function save(q: Query, me: Me, today: string, id: string, d: Draft
     await create(q, me.id, d, today, id);
   } else {
     const h = await owned(q, me.id, id);
-    newlyShared = d.shared && !h.shared && !h.archived;
+    const shared = d.shared && (!h.teamCopy || h.guest);
+    newlyShared = shared && !h.teamCopy && !h.shared && !h.archived;
     const prev = rule(h, today);
     const since = prev.goal || d.goal ? add(monday(today), 7) : add(today, 1);
     if (h.finish && (prev.goal !== d.goal || prev.days.join() !== d.days.join())) throw new Fault(409);
@@ -102,10 +108,10 @@ export async function save(q: Query, me: Me, today: string, id: string, d: Draft
       d.name,
       d.icon,
       d.color,
-      d.shared,
+      shared,
       d.reminder,
     ]);
-    if (!d.shared) {
+    if (!shared && (h.shared || h.joined)) {
       await leave(q, id);
       if (h.shared) await q("delete from event where hid=$1 and kind='shared'", [id]);
     }
@@ -148,7 +154,7 @@ export async function people(q: Query, uid: string, blocks = false) {
     blocks
       ? "select id,name,photo from person join blocked on target=id where actor=$1"
       : `select p.id,p.name,p.photo,
- (select h.name from habit h where h.owner=p.id and h.shared and not h.archived
+ (select h.name from habit h where h.owner=p.id and ${publicHabit}
   order by h.ord desc limit 1) as "latestHabit"
  from person p join relation r on p.id in(r.a,r.b)
  where $1 in(r.a,r.b) and p.id<>$1 order by r.at`,

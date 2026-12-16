@@ -1,18 +1,20 @@
 import { planned, type Habit, type Me, type Person } from "../lib/model";
 import { Fault } from "./auth";
 import type { Query } from "./db";
+import { historyFields } from "./habitHistory";
+import { publicHabit } from "./teamCopies";
 
-// A guest's team copy must never propagate to another circle of friends.
-const originals = `h.shared and not h.archived and not exists (
-  select 1 from member m join team t on t.id=m.tid where m.hid=h.id and t.host<>h.id
-)`;
 const friendship = `r.a=least(h.owner,$1::uuid) and r.b=greatest(h.owner,$1::uuid)`;
 
 export async function homeHabits(q: Query, me: Me, today: string, own: Habit[]) {
   const visible = await q<
-    Pick<Habit, "id" | "name" | "color" | "icon" | "versions" | "logs" | "created"> & {
+    Pick<
+      Habit,
+      "id" | "name" | "color" | "icon" | "versions" | "logs" | "created" | "pauses" | "archiveUnknownBefore"
+    > & {
       author: Person;
       copy: string | null;
+      teaming: boolean;
       done: number;
       total: number;
       ownerDone: boolean;
@@ -23,7 +25,9 @@ export async function homeHabits(q: Query, me: Me, today: string, own: Habit[]) 
        select $1::uuid as uid, null::timestamptz as at
        union all select case when a=$1 then b else a end, at from relation where $1 in(a,b)
      )
-     select h.id,h.name,h.icon,h.color,mine.hid as copy,
+     select h.id,h.name,h.icon,h.color,coalesce(mine.hid,personal.id) as copy,
+     mine.hid is not null as teaming,
+     ${historyFields},
      json_build_object('id',p.id,'name',p.name,'photo',p.photo) author,
      greatest(least(h.created,$2),to_char(r.at at time zone $3,'YYYY-MM-DD')) created,
      case when mine.hid is null and h.owner<>$1 then
@@ -34,6 +38,7 @@ export async function homeHabits(q: Query, me: Me, today: string, own: Habit[]) 
      from authors r join habit h on h.owner=r.uid join person p on p.id=h.owner
      left join team t on t.host=h.id
      left join member mine on mine.tid=t.id and mine.uid=$1
+     left join habit personal on personal.owner=$1 and personal.team_origin=h.id
      cross join lateral (
        select count(*)::int n, count(coalesce(l.day,f.day))::int hits,
           json_agg(json_build_object('id',u.uid,'done',coalesce(l.day,f.day) is not null) order by pair.at,u.uid)
@@ -47,16 +52,16 @@ export async function homeHabits(q: Query, me: Me, today: string, own: Habit[]) 
          and f.uid=u.uid
        where h.owner in(pair.a,pair.b)
      ) totals
-     where ${originals} order by h.ord`,
+     where ${publicHabit} order by h.ord`,
     [me.id, today, me.zone],
   );
   const byId = new Map(own.map((h) => [h.id, h]));
-  for (const { author, copy, ownerDone, members, done, total, ...card } of visible) {
+  for (const { author, copy, teaming, ownerDone, members, done, total, ...card } of visible) {
     const group = { done: done + Number(ownerDone), total };
     const participants = [{ id: author.id, done: ownerDone }, ...(members ?? [])];
     const existing = byId.get(copy ?? card.id);
     if (existing) {
-      if (total > 1) Object.assign(existing, { group, participants });
+      if ((!copy || teaming) && total > 1) Object.assign(existing, { group, participants });
     } else if (!copy && author.id !== me.id) {
       own.push({
         ...card,
@@ -84,7 +89,7 @@ export async function notifyProgress(q: Query, id: string, actor: string) {
        select h.owner from habit marked
        left join member m on m.hid=marked.id left join team t on t.id=m.tid
        join habit h on h.id=coalesce(t.host,marked.id)
-       where marked.id=$1 and h.shared and not h.archived
+       where marked.id=$1 and ${publicHabit}
      ), viewers as (
        select owner as uid from author
        union all select case when a=owner then b else a end
@@ -96,11 +101,13 @@ export async function notifyProgress(q: Query, id: string, actor: string) {
 }
 
 export async function markFriend(q: Query, me: Me, today: string, id: string, day: string, value: boolean) {
-  const [h] = await q<Pick<Habit, "created" | "versions">>(
+  const [h] = await q<Pick<Habit, "created" | "versions" | "pauses" | "archiveUnknownBefore">>(
     `select greatest(least(h.created,$3),to_char(r.at at time zone $4,'YYYY-MM-DD')) created,
-      (select json_agg(s order by since) from schedule s where s.hid=h.id) versions
+      (select json_agg(s order by since) from schedule s where s.hid=h.id) versions,
+      ${historyFields}
      from habit h join relation r on ${friendship}
-     where h.id=$2 and ${originals}
+     where h.id=$2 and ${publicHabit}
+       and not exists (select 1 from habit copy where copy.owner=$1 and copy.team_origin=h.id)
        and not exists (select 1 from member m join team t on t.id=m.tid where t.host=h.id and m.uid=$1)
      for share of h,r`,
     [me.id, id, today, me.zone],
