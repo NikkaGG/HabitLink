@@ -7,6 +7,7 @@ import { verify } from "../src/server/auth";
 import { progressStream } from "../src/server/live";
 import { all, local, add, stats, planned, monday } from "../src/lib/model";
 import { quiet, tick } from "../worker/reminders";
+import { calendarDayState, weekTowardGoal } from "../src/lib/habitCalendar";
 beforeAll(() => {
   vi.stubEnv("DATABASE_URL", "");
   vi.stubEnv("BOT_TOKEN", "");
@@ -412,4 +413,28 @@ it("history after schedule changes, badge uniqueness and challenge expiry", asyn
     q("update invite set expires=now()-interval '1 minute' where sender=$1", [a.state.me.id]),
   );
   await expect(act(b.token, { action: "accept", token: expired })).rejects.toMatchObject({ status: 404 });
+});
+
+it("distinguishes scheduled dates and never treats an open weekly day as missed", () => {
+  const today = "2026-12-16";
+  const habit = {
+    created: "2026-12-01",
+    versions: [{ since: "2026-12-01", days: [0, 2, 4], goal: 0 }],
+    logs: ["2026-12-14"],
+  };
+  expect(calendarDayState(habit, "2026-12-11", today)).toBe("missed");
+  expect(calendarDayState(habit, "2026-12-14", today)).toBe("done");
+  expect(calendarDayState(habit, "2026-12-15", today)).toBe("off");
+  expect(calendarDayState(habit, today, today)).toBe("open");
+  expect(calendarDayState(habit, "2026-12-18", today)).toBe("future");
+  expect(calendarDayState(habit, "2026-11-30", today)).toBe("off");
+  expect(weekTowardGoal(habit, today)).toBeNull();
+  const flexible = {
+    ...habit,
+    versions: [...habit.versions, { since: "2026-12-14", days: all, goal: 3 }],
+    logs: [...habit.logs, "2026-12-11", today],
+  };
+  expect(calendarDayState(flexible, "2026-12-15", today)).toBe("open");
+  expect(calendarDayState(flexible, "2026-12-09", today)).toBe("missed");
+  expect(weekTowardGoal(flexible, today)).toEqual({ done: 2, goal: 3 });
 });

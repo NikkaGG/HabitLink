@@ -141,7 +141,7 @@ export async function social(
         .parse(input.before ?? null);
       return {
         feed: await q(
-          `select p.id,p.name,p.photo,e.id::text seq,e.kind,h.color,h.name habit,h.icon,e.at from event e
+          `select p.id,p.name,p.photo,e.id::text seq,e.kind,h.color,h.name habit,h.id "habitId",h.icon,e.at from event e
  join person p on e.actor=p.id join relation r on r.a=least(p.id,$1::uuid) and r.b=greatest(p.id,$1::uuid)
  left join habit h on h.id=e.hid and h.owner=p.id
  where ($2::bigint is null or e.id<$2) and (h.shared and not h.archived or e.kind='friend' and e.recipient=$1)

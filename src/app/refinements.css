@@ -1,0 +1,319 @@
+/* Habit detail: day actions first, history second. Reuse the habit and glass tokens. */
+.habitDetail > .back {
+  min-height: 44px;
+  margin-bottom: -8px;
+}
+.habitHero {
+  display: grid;
+  gap: 15px;
+  padding: 16px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: linear-gradient(160deg, var(--start), var(--base));
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    0 4px 12px #0002;
+}
+.habitHeadline {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.habitGlyph {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.habitHeadline h1 {
+  margin: 0;
+  font-size: clamp(23px, 6.1vw, 28px);
+  font-weight: 610;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+  text-wrap: pretty;
+}
+.habitHeadline p,
+.habitHero .habitTodayNote {
+  color: inherit;
+  font-size: 14px;
+}
+.habitHeadline p {
+  margin-top: 3px;
+}
+.habitToday {
+  min-height: 46px;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--start);
+  font-weight: 610;
+  line-height: 1.25;
+}
+.habitToday[data-done="true"] {
+  background: color-mix(in srgb, var(--ink) 13%, var(--start));
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+.habitToday svg {
+  flex: none;
+}
+
+.habitHistory {
+  padding: 14px 12px;
+  border-radius: var(--radius);
+  background: linear-gradient(145deg, #ffffff08, transparent 65%), var(--glass);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.habitHistory h2 {
+  padding-inline: 2px;
+  font-size: 20px;
+  font-weight: 590;
+  line-height: 1.2;
+}
+.habitWeekly,
+.habitScheduleNote,
+.calendarHint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.habitWeekly {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 2px 0;
+}
+.habitWeekly strong,
+.habitWeekly svg {
+  color: var(--accent);
+}
+.habitWeekly strong {
+  font-variant-numeric: tabular-nums;
+}
+.habitScheduleNote {
+  margin: 5px 2px 0;
+}
+.calendarMonth {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  margin: 5px -2px 1px;
+}
+.calendarMonth strong {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.calendarMonth .round:disabled {
+  opacity: 0.42;
+}
+.calendarGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.calendarGrid small {
+  padding-block: 3px 4px;
+  color: var(--muted);
+}
+.calendarGrid button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 44px;
+  gap: 1px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-size: 14px;
+  font-weight: 530;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.calendarMark {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+}
+.calendarDot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.calendarGrid [data-day="done"],
+.calendarKey[data-day="done"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.calendarGrid :is([data-day="future"], [data-day="off"]) {
+  color: var(--muted);
+  background: transparent;
+}
+.calendarGrid button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.calendar .calendarGrid .current {
+  text-decoration: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.calendarGrid button:focus-visible {
+  outline-offset: 1px;
+}
+.calendarLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 0;
+  margin: 11px 2px 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.calendarLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.calendarKey {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.calendarKey[data-day="future"] {
+  border: 1px dashed var(--muted);
+}
+.calendarHint {
+  margin: 8px 2px 0;
+}
+.habitMetrics div {
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.habitMetrics b {
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.manageDisclosure summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  gap: 8px;
+  padding: 6px 4px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.manageDisclosure summary::-webkit-details-marker {
+  display: none;
+}
+.manageDisclosure summary:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+}
+.manageDisclosure[open] summary svg {
+  transform: rotate(180deg);
+}
+.manageDisclosure > div {
+  display: grid;
+  gap: 8px;
+  margin-top: 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .habitDetail button:active:enabled {
+    transform: none;
+  }
+}
+
+.editorAppearance {
+  border-block: 1px solid var(--edge);
+}
+.editor .editorAppearance summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 9px;
+  padding-inline: 2px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.editorAppearance summary::-webkit-details-marker {
+  display: none;
+}
+.editorAppearance summary:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+}
+.editorAppearanceFields {
+  display: grid;
+  gap: 10px;
+  padding-block: 2px 10px;
+}
+.editorSwatch {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-inline-start: auto;
+  border-radius: 8px;
+  color: var(--ink);
+  background: linear-gradient(var(--start), var(--base));
+}
+.editorAppearance[open] summary > svg {
+  transform: rotate(180deg);
+}
+
+.invite.friendInvite {
+  margin-top: 0;
+  color: var(--accent);
+}
+.friendInvite + .pasteInvite {
+  margin-bottom: 10px;
+}
+.friendEmpty {
+  color: var(--muted);
+  margin-block: 16px 20px;
+}
+.emptyFeed {
+  padding-block: 8px;
+}
+.eventEntry .eventProfile {
+  justify-content: flex-start;
+  min-height: 32px;
+  max-width: 100%;
+  padding-block: 2px;
+  text-align: start;
+}
+.eventEntry .eventHabit {
+  min-height: 34px;
+  max-width: 100%;
+  padding-inline: 5px;
+  justify-content: flex-start;
+  border-radius: 8px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  text-align: start;
+  line-height: 1.25;
+}
+.eventEntry .eventHabit > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

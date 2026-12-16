@@ -11,6 +11,7 @@ import { watchProgress } from "../lib/live";
 import { Presentation } from "./presentation";
 import "./presentation.css";
 import "./glass.css";
+import "./refinements.css";
 async function api(body: Record<string, unknown>, token = "") {
   const res = await fetch("/api", {
     method: "POST",
@@ -38,6 +39,8 @@ export default function Page() {
   const feedCache = useRef<State["feed"]>(undefined);
   const prefetch = useRef<Promise<Pick<State, "feed">> | undefined>(undefined);
   const [poster, setPoster] = useState(false);
+  const [detailBack, setDetailBack] = useState("home");
+  const [profileBack, setProfileBack] = useState("friends");
   const lock = useRef(false),
     token = useRef(""),
     started = useRef(false);
@@ -54,6 +57,8 @@ export default function Page() {
   }
   function go(v: string, i?: string) {
     navigation.current++;
+    if (v === "detail" && i !== undefined) setDetailBack(view === "activity" ? "activity" : "home");
+    if (v === "profile") setProfileBack(view === "activity" ? "activity" : "friends");
     if (i !== undefined) select(i);
     else if (["friends", "home", "activity", "settings"].includes(v)) select("");
     show(v);
@@ -262,17 +267,19 @@ export default function Page() {
       }
       go(
         view === "profile"
-          ? "friends"
-          : id && ["edit", "invite", "challenge"].includes(view)
-            ? "detail"
-            : "home",
+          ? profileBack
+          : view === "detail"
+            ? detailBack
+            : id && ["edit", "invite", "challenge"].includes(view)
+              ? "detail"
+              : "home",
       );
     };
     if (view === "home") app.BackButton.hide();
     else app.BackButton.show();
     app.BackButton.onClick(back);
     return () => app.BackButton.offClick(back);
-  }, [view, id]);
+  }, [view, id, detailBack, profileBack]);
   const hasGroups = s?.habits.some((h) => h.group);
   // biome-ignore lint/correctness/useExhaustiveDependencies: preserve forms across background changes
   useEffect(() => {
@@ -391,7 +398,7 @@ export default function Page() {
       ) : view === "add" || view === "edit" ? (
         <Editor {...props} h={view === "edit" ? h : undefined} />
       ) : view === "detail" && h ? (
-        <Detail {...props} h={h} />
+        <Detail {...props} h={h} backTo={detailBack} />
       ) : view === "settings" ? (
         <Settings {...props} />
       ) : view === "friends" ? (
@@ -399,7 +406,7 @@ export default function Page() {
       ) : view === "activity" ? (
         <Feed {...props} presentation={poster && s.demo} />
       ) : view === "profile" ? (
-        <Profile key={id} {...props} id={id} />
+        <Profile key={id} {...props} id={id} backTo={profileBack} />
       ) : view === "accept" ? (
         <Accept {...props} token={pending} error={error} />
       ) : view === "invite" || view === "challenge" ? (

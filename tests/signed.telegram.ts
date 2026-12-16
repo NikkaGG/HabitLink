@@ -71,7 +71,7 @@ for (const viaBot of [false, true]) {
     await webview(page, "Alice");
     await button(page, "Get started").click();
     await button(page, "Friends").click();
-    await button(page, "Invite a friend").click();
+    await button(page, "Add friend").click();
     await button(page, "Invite a friend").click();
     const link = await page.getByLabel("Copy link").inputValue();
     expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
@@ -135,7 +135,7 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await button(page, "Profile").click();
   await checkPhoto(page, ".profilePhoto");
   await button(page, "Friends").click();
-  await button(page, "Invite a friend").click();
+  await button(page, "Add friend").click();
   await checkPhoto(page, ".art");
   await button(page, "Invite a friend").click();
   const link = await page.getByLabel("Copy link").inputValue();
@@ -155,7 +155,7 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
-  await button(page, "Save").click();
+  await button(page, "Create habit").click();
   await expect(button(page, "Check in Evening walk")).toHaveAttribute("aria-pressed", "false");
   const resume = () => b.evaluate(() => window.dispatchEvent(new Event("activated")));
   await resume();
@@ -204,13 +204,12 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await b.screenshot({ path: "artifacts/visual/shared-home.png", animations: "disabled" });
   await b.locator(".cardMain").click();
   await expect(b.locator(".calendar .current")).toHaveAttribute("aria-pressed", "true");
-  await checkPhoto(b, ".card");
   await checkPhoto(b, ".progressMember");
   await expect(button(b, "Edit habit")).toHaveCount(0);
   await expect(button(b, "Delete habit")).toHaveCount(0);
-  await myCheck.click();
-  await expect(myCheck).toBeEnabled();
-  await expect(b.locator(".groupLine")).toHaveText("Together 1/2");
+  await button(b, "Done today. Undo check-in").click();
+  await expect(button(b, "Check in today")).toBeEnabled();
+  await expect(b.locator(".progressHead").first()).toContainText("Together 1/2");
   const alice = b.locator(".progressMember").filter({ hasText: "Alice" });
   await expect(alice).toContainText("Done");
   await expect(b.locator(".progressMember").filter({ hasText: "You" })).toContainText("Not yet");
@@ -226,11 +225,15 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await expect(ownerCheck).toBeEnabled();
   await expect(alice).toContainText("Not yet", { timeout: 2000 });
   console.log("Owner undo to friend status (ms)", Date.now() - undo);
-  await expect(b.locator(".groupLine")).toHaveText("Together 0/2", { timeout: 3000 });
+  await expect(b.locator(".progressHead").first()).toContainText("Together 0/2", { timeout: 3000 });
   await button(b, "Back").click();
   await button(b, "Activity").click();
   const event = b.locator(".event").filter({ hasText: "Evening walk" });
   await expect(event).toContainText("shared a habit");
+  await button(b, "Open habit: Evening walk").click();
+  await expect(b.getByRole("heading", { name: "Evening walk" })).toBeVisible();
+  await button(b, "Back").click();
+  await expect(b.getByRole("heading", { name: "Activity" })).toBeVisible();
   await checkPhoto(b, ".event");
   await b.evaluate(() => window.dispatchEvent(new Event("dark")));
   await expect(b.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -269,7 +272,8 @@ test("custom sheets, theme, safe areas and Telegram back", async ({ page }) => {
   await page.evaluate(() =>
     document.documentElement.style.setProperty("--tg-content-safe-area-inset-top", "25px"),
   );
-  await expect(page.locator("main")).toHaveCSS("padding-top", "55px");
+  const top = await page.locator("header").evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBe(55);
   await button(page, "Profile").click();
   await button(page, "Time zone").click();
   await page.getByPlaceholder("Search").fill("Almaty");
@@ -293,7 +297,7 @@ test("custom sheets, theme, safe areas and Telegram back", async ({ page }) => {
   await page.screenshot({ path: "artifacts/visual/reminder-keyboard.png", animations: "disabled" });
   await reminder.press("Enter");
   await expect(reminder).not.toBeFocused();
-  await button(page, "Save").click();
+  await button(page, "Create habit").click();
   await expect(page.locator(".card .sub")).toHaveText("4 days / week");
   await page.locator(".cardMain").click();
   await button(page, "Edit habit").click();

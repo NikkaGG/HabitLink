@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, useRef, useMemo } from "react";
-import { ChevronRight, Copy, Send, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Send, UserRoundPlus, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
 import { add, type Activity, type Habit, local } from "../lib/model";
 import type { Key } from "../lib/lang";
 import { telegram } from "../lib/telegram";
@@ -205,30 +205,9 @@ export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
   return (
     <>
       <Header s={s} t={t} title={t("friends")} />
-      {!s.friends.length && <p>{t("nobody")}</p>}
-      {s.friends.map((p) => (
-        <button
-          className="person friendRow"
-          type="button"
-          key={p.id}
-          onClick={() => go("profile", p.id)}
-          aria-label={p.name}
-          aria-describedby={p.latestHabit ? p.id : undefined}
-        >
-          <Avatar p={p} />
-          <span>
-            <span>{p.name}</span>
-            {p.latestHabit && (
-              <span id={p.id} className="friendHabit">
-                {p.latestHabit}
-              </span>
-            )}
-          </span>
-          <ChevronRight size={18} aria-hidden />
-        </button>
-      ))}
-      <button type="button" className="invite" disabled={busy} onClick={() => go("invite", "")}>
-        {t("invite")}
+      <button type="button" className="invite friendInvite" disabled={busy} onClick={() => go("invite", "")}>
+        <UserRoundPlus size={21} aria-hidden />
+        <span>{t("addFriend")}</span>
       </button>
       <details className="pasteInvite">
         <summary>{t("joinLink")}</summary>
@@ -251,10 +230,40 @@ export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
           {t("review")}
         </button>
       </details>
+      {!s.friends.length && <p className="friendEmpty">{t("nobody")}</p>}
+      {s.friends.map((p) => (
+        <button
+          className="person friendRow"
+          type="button"
+          key={p.id}
+          onClick={() => go("profile", p.id)}
+          aria-label={p.name}
+          aria-describedby={p.latestHabit ? p.id : undefined}
+        >
+          <Avatar p={p} />
+          <span>
+            <span>{p.name}</span>
+            {p.latestHabit && (
+              <span id={p.id} className="friendHabit">
+                {t("visibleHabit")}: {p.latestHabit}
+              </span>
+            )}
+          </span>
+          <ChevronRight size={18} aria-hidden />
+        </button>
+      ))}
     </>
   );
 }
-export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string }) {
+export function Profile({
+  s,
+  t,
+  go,
+  send,
+  id,
+  feedCache,
+  backTo = "friends",
+}: Props & { id: string; backTo?: string }) {
   const p = s.friends.find((x) => x.id === id) ?? feedCache?.find((x) => x.id === id);
   const [profile, setProfile] = useState<Props["s"]["profile"]>();
   useSocialRefresh(async () => {
@@ -263,7 +272,7 @@ export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string 
   });
   return (
     <section className="stack">
-      <Back t={t} go={go} to="friends" />
+      <Back t={t} go={go} to={backTo} />
       {p && (
         <>
           <div className="person profilePhoto">
@@ -280,9 +289,17 @@ export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string 
               </span>
             </div>
           ))}
-          {(["remove", "block"] as const).map((action) => (
-            <Confirm t={t} key={action} label={t(action)} action={() => send({ action, id }, "friends")} />
-          ))}
+          <details className="manageDisclosure">
+            <summary>
+              {t("manageFriend")}
+              <ChevronDown size={17} aria-hidden />
+            </summary>
+            <div>
+              {(["remove", "block"] as const).map((action) => (
+                <Confirm t={t} key={action} label={t(action)} action={() => send({ action, id }, "friends")} />
+              ))}
+            </div>
+          </details>
         </>
       )}
     </section>
@@ -311,6 +328,15 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
     // Don't discard older pages while reading history.
     if (list.length <= 20 || window.scrollY === 0) await load(true);
   });
+  const access = new Set(s.habits.filter((h) => !h.archived).map((h) => h.id));
+  const yesterday = add(s.today, -1);
+  const dateFormat = new Intl.DateTimeFormat(s.me.lang, { day: "numeric", month: "short", timeZone: "UTC" });
+  const dateWithYear = new Intl.DateTimeFormat(s.me.lang, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   return (
     <>
       <Header s={s} t={t} title={t("activity")} />
@@ -319,37 +345,74 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
           {t("retry")}
         </button>
       )}
-      {!failed && !list.length && !loading && !busy && !more && <p>{t("none")}</p>}
+      {!failed && !list.length && !loading && !busy && !more && (
+        <div className="stack emptyFeed">
+          <p>{t("none")}</p>
+          {!s.friends.length && (
+            <button type="button" className="row" onClick={() => go("friends")}>
+              <UserRoundPlus size={19} aria-hidden />
+              {t("addFriend")}
+            </button>
+          )}
+        </div>
+      )}
       {list.map((a, i) => {
         const when = local(s.me.zone, new Date(a.at));
         const head = i === 0 || local(s.me.zone, new Date(list[i - 1].at)).day !== when.day;
+        const dateLabel =
+          when.day === s.today
+            ? t("today")
+            : when.day === yesterday
+              ? t("yesterday")
+              : (when.day.slice(0, 4) === s.today.slice(0, 4) ? dateFormat : dateWithYear).format(new Date(when.day));
+        const habitId = a.habitId && access.has(a.habitId) ? a.habitId : null;
+        const habitIcon =
+          a.icon === 6 && a.kind === "join" ? (
+            <GraduationCap size={17} aria-hidden />
+          ) : a.icon === 7 ? (
+            <CircleCheckBig size={15} aria-hidden />
+          ) : (
+            <Glyph n={a.icon} size={16} />
+          );
         return (
           <div key={a.seq}>
-            {head && <small className="date">{when.day === s.today ? t("today") : when.day}</small>}
-            <button type="button" className="person event" onClick={() => go("profile", a.id)}>
+            {head && <small className="date">{dateLabel}</small>}
+            <article className="person event eventEntry">
               <Avatar p={a} />
               <span>
-                <strong>{a.name}</strong>
+                <button
+                  type="button"
+                  className="eventProfile"
+                  aria-label={`${t("openProfile")}: ${a.name}`}
+                  onClick={() => go("profile", a.id)}
+                >
+                  <strong>{a.name}</strong>
+                </button>
                 <span className={["first", "fortnight", "shared"].includes(a.kind) ? "desc long" : "desc"}>
                   {presentation && a.kind === "friend"
                     ? t("namedFriend").replace("{name}", () => s.me.name)
-                    : t(a.kind as Key)}{" "}
-                  {a.habit && (
-                    <span className={`activityHabit c${a.color}`}>
-                      {a.icon === 6 && a.kind === "join" ? (
-                        <GraduationCap size={17} aria-hidden />
-                      ) : a.icon === 7 ? (
-                        <CircleCheckBig size={15} aria-hidden />
-                      ) : (
-                        <Glyph n={a.icon} size={16} />
-                      )}{" "}
-                      {a.habit}
-                    </span>
-                  )}
+                    : t(a.kind as Key)}
+                  {a.habit &&
+                    (habitId ? (
+                      <button
+                        className={`activityHabit eventHabit c${a.color}`}
+                        type="button"
+                        aria-label={`${t("openHabit")}: ${a.habit}`}
+                        onClick={() => go("detail", habitId)}
+                      >
+                        {habitIcon}
+                        <span>{a.habit}</span>
+                        <ChevronRight size={13} aria-hidden />
+                      </button>
+                    ) : (
+                      <span className={`activityHabit c${a.color}`}>
+                        {habitIcon} {a.habit}
+                      </span>
+                    ))}
                 </span>
               </span>
-              <time>{when.time}</time>
-            </button>
+              <time dateTime={new Date(a.at).toISOString()}>{when.time}</time>
+            </article>
           </div>
         );
       })}

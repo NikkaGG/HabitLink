@@ -39,6 +39,7 @@ export type Activity = Person & {
   color: number;
   kind: string;
   habit: string | null;
+  habitId?: string | null;
   icon: number;
   at: string;
 };

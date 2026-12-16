@@ -169,6 +169,7 @@ test("detail, challenge, settings and friend profile layouts", async ({ page }) 
   await button("Friends").click();
   await capture("friends");
   await page.getByText("Michael Johnson").click();
+  await page.getByText("Manage friend", { exact: true }).click();
   await expect(button("Block")).toBeVisible();
   await capture("profile");
 });

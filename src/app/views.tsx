@@ -328,8 +328,12 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
     [color, setColor] = useState(h?.color ?? 1),
     [icon, setIcon] = useState(h?.icon ?? 0);
   const current = h?.versions.at(-1);
-  const [goal, setGoal] = useState(current?.goal || 0),
-    [days, setDays] = useState(current?.days || all);
+  const [mode, setMode] = useState<"daily" | "days" | "goal">(
+    current?.goal ? "goal" : current && current.days.length !== all.length ? "days" : "daily",
+  );
+  const [goal, setGoal] = useState(current?.goal || 3);
+  const [customDays, setDays] = useState(mode === "days" && current ? current.days : all.slice(0, 5));
+  const days = mode === "days" ? customDays : all;
   const [shared, setShared] = useState(h?.shared || false),
     [time, setTime] = useState(h?.reminder || "");
   const validTime = !time || timePattern.test(time);
@@ -338,7 +342,7 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
       className="editor"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!validTime) return;
+        if (busy || !name.trim() || !days.length || !validTime) return;
         send(
           {
             action: h ? "edit" : "create",
@@ -347,7 +351,7 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
             icon,
             color,
             days,
-            goal,
+            goal: mode === "goal" ? goal : 0,
             shared,
             reminder: time || null,
           },
@@ -374,57 +378,22 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <fieldset>
-        <legend>{t("icon")}</legend>
-        <div className={`icons c${color}`}>
-          {icons.map((Icon, i) => (
-            <button
-              type="button"
-              key={Icon.displayName || String(i)}
-              aria-label={`${t("icon")} ${i + 1}`}
-              aria-pressed={icon === i}
-              onClick={() => setIcon(i)}
-            >
-              <Glyph n={i} />
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>{t("color")}</legend>
-        <div className="colors">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <button
-              type="button"
-              key={i}
-              aria-label={`${t("color")} ${i + 1}`}
-              className={`c${i}`}
-              aria-pressed={color === i}
-              onClick={() => setColor(i)}
-            >
-              {color === i && <Check />}
-            </button>
-          ))}
-        </div>
-      </fieldset>
       <fieldset disabled={!!h?.finish}>
         <legend>{t("schedule")}</legend>
         <Picker
           t={t}
           label={t("schedule")}
-          value={goal ? "goal" : days.length === 7 ? "daily" : "days"}
+          value={mode}
           items={[
             ["daily", t("daily")],
             ["days", t("days")],
             ["goal", t("target")],
           ]}
           onChange={(v) => {
-            if ((v === "days" && days.length !== 7 && !goal) || (v === "goal" && goal)) return;
-            setGoal(v === "goal" ? 3 : 0);
-            setDays(v === "days" ? all.slice(0, 5) : all);
+            if (v === "daily" || v === "days" || v === "goal") setMode(v);
           }}
         />
-        {goal ? (
+        {mode === "goal" && (
           <Picker
             t={t}
             label={t("target")}
@@ -432,7 +401,8 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
             items={all.map((i) => [String(i + 1), `${i + 1} ${t("weekly")}`])}
             onChange={(v) => setGoal(Number(v))}
           />
-        ) : (
+        )}
+        {mode === "days" && (
           <div className="week">
             {daysOf(s.me.lang === "ru").map((d, i) => (
               <button
@@ -448,6 +418,50 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
         )}
       </fieldset>
       {h && <p>{t("change")}</p>}
+      <details className="editorAppearance">
+        <summary>
+          <span>{t("appearance")}</span>
+          <span className={`editorSwatch c${color}`} aria-hidden>
+            <Glyph n={icon} size={17} />
+          </span>
+          <ChevronDown size={17} aria-hidden />
+        </summary>
+        <div className="editorAppearanceFields">
+          <fieldset>
+            <legend>{t("icon")}</legend>
+            <div className={`icons c${color}`}>
+              {icons.map((Icon, i) => (
+                <button
+                  type="button"
+                  key={Icon.displayName || String(i)}
+                  aria-label={`${t("icon")} ${i + 1}`}
+                  aria-pressed={icon === i}
+                  onClick={() => setIcon(i)}
+                >
+                  <Glyph n={i} />
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{t("color")}</legend>
+            <div className="colors">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <button
+                  type="button"
+                  key={i}
+                  aria-label={`${t("color")} ${i + 1}`}
+                  className={`c${i}`}
+                  aria-pressed={color === i}
+                  onClick={() => setColor(i)}
+                >
+                  {color === i && <Check />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      </details>
       <label>
         {t("share")}
         <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
@@ -458,7 +472,7 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
       </div>
       {time && validTime && !s.me.notify && <p>{t("enable")}</p>}
       <button className="primary" type="submit" disabled={busy || !name.trim() || !days.length || !validTime}>
-        {t("save")}
+        {t(h ? "save" : "createHabit")}
       </button>
     </form>
   );

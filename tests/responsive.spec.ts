@@ -34,7 +34,7 @@ test("two identical habits keep independent marks during slow writes and reload"
   for (let i = 1; i <= 2; i++) {
     await button(page, "New habit").click();
     await page.getByPlaceholder("Habit name").fill("Walk");
-    await button(page, "Save").click();
+    await button(page, "Create habit").click();
     await expect(page.locator(".tick")).toHaveCount(i);
   }
   let release = () => {};
@@ -114,7 +114,7 @@ test("custom scroll thumb, edge-to-edge avatar and compact editor", async ({ pag
     [430, 740],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(button(page, "Save")).toBeInViewport({ ratio: 1 });
+    await expect(button(page, "Create habit")).toBeInViewport({ ratio: 1 });
     expect
       .soft(await page.evaluate(() => document.documentElement.scrollHeight), String(height))
       .toBeLessThanOrEqual(height);
