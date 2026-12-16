@@ -23,7 +23,17 @@ import {
 import { Clock, Picker, Sheet } from "./controls";
 import Image from "next/image";
 import { useState } from "react";
-import { all, add, rule, planned, stats, type Person, type Habit, type State } from "../lib/model";
+import {
+  all,
+  add,
+  rule,
+  planned,
+  stats,
+  timePattern,
+  type Person,
+  type Habit,
+  type State,
+} from "../lib/model";
 import { daysOf, type T } from "../lib/lang";
 export const icons = [
   Dumbbell,
@@ -319,11 +329,13 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
     [days, setDays] = useState(current?.days || all);
   const [shared, setShared] = useState(h?.shared || false),
     [time, setTime] = useState(h?.reminder || "");
+  const validTime = !time || timePattern.test(time);
   return (
     <form
       className="editor"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!validTime) return;
         send(
           {
             action: h ? "edit" : "create",
@@ -441,8 +453,8 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
         {t("remind")}
         <Clock t={t} label={t("remind")} optional value={time} onChange={setTime} />
       </div>
-      {time && !s.me.notify && <p>{t("enable")}</p>}
-      <button className="primary" type="submit" disabled={busy || !name.trim() || !days.length}>
+      {time && validTime && !s.me.notify && <p>{t("enable")}</p>}
+      <button className="primary" type="submit" disabled={busy || !name.trim() || !days.length || !validTime}>
         {t("save")}
       </button>
     </form>

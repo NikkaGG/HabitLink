@@ -1,3 +1,4 @@
+export const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 export type Person = { id: string; name: string; photo: string | null };
 export type Me = Person & {
   zone: string;

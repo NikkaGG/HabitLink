@@ -1,12 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Clock3, X } from "lucide-react";
+import { timePattern } from "../lib/model";
 import type { T } from "../lib/lang";
 
 type Base = { label: string; t: T };
 type Option = readonly [string, string];
-function choices(count: number) {
-  return Array.from({ length: count }, (_, i) => String(i).padStart(2, "0"));
-}
 function Options({
   items,
   value,
@@ -237,58 +235,66 @@ export function Clock({
   onChange,
   optional,
 }: Base & { value: string; onChange: (value: string) => void; optional?: boolean }) {
-  const [draft, set] = useState(["08", "00"]);
+  const [touched, setTouched] = useState(false);
+  const errorId = useId();
+  const valid = (optional && !value) || timePattern.test(value);
+  const error = !valid && (touched || value.length === 5);
   return (
-    <Sheet
-      kind="picker"
-      t={t}
-      label={label}
-      prepare={() => set((value || "08:00").split(":"))}
-      trigger={
-        <>
-          {value || "—"}
-          <ChevronDown size={19} />
-        </>
-      }
-    >
-      {(close) => (
-        <>
-          <div className="clock">
-            {[24, 60].map((count, i) => (
-              <Options
-                key={count}
-                label={t(i ? "minutes" : "hours")}
-                items={choices(count).map((v) => [v, v])}
-                value={draft[i]}
-                select={(v) => set(i ? [draft[0], v] : [v, draft[1]])}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              onChange(draft.join(":"));
-              close();
-            }}
-          >
-            {t("save")} · {draft.join(":")}
+    <div className="clock">
+      <div className="clockField">
+        <Clock3 size={18} aria-hidden />
+        <input
+          type="text"
+          inputMode="numeric"
+          enterKeyHint="done"
+          autoComplete="off"
+          placeholder={t("timeFormat")}
+          aria-label={label}
+          aria-invalid={error}
+          aria-describedby={error ? errorId : undefined}
+          required={!optional}
+          value={value}
+          onFocus={(e) => {
+            setTouched(false);
+            if (value.length === 5) e.currentTarget.select();
+            else e.currentTarget.setSelectionRange(value.length, value.length);
+          }}
+          onBlur={() => setTouched(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          onChange={(e) => {
+            const input = e.currentTarget;
+            const raw = input.value;
+            const caret = input.selectionStart ?? raw.length;
+            const before = raw.slice(0, caret).replace(/\D/g, "").length;
+            const digits = raw.replace(/\D/g, "");
+            if (digits.length > 4) return;
+            const next = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+            // Keep the caret beside the edited digit when the separator moves.
+            if (next !== raw) {
+              const position = before + Number(before > 2);
+              input.value = next;
+              input.setSelectionRange(position, position);
+            }
+            onChange(next);
+          }}
+        />
+        {optional && value && (
+          <button type="button" aria-label={t("clear")} onClick={() => onChange("")}>
+            <X size={18} />
           </button>
-          {optional && value && (
-            <button
-              className="row"
-              type="button"
-              onClick={() => {
-                onChange("");
-                close();
-              }}
-            >
-              {t("clear")}
-            </button>
-          )}
-        </>
+        )}
+      </div>
+      {error && (
+        <span id={errorId} role="alert">
+          {t("invalidTime")}
+        </span>
       )}
-    </Sheet>
+    </div>
   );
 }
 export function Confirm({

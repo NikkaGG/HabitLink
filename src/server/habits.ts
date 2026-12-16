@@ -6,6 +6,7 @@ import {
   planned,
   rule,
   stats,
+  timePattern,
   type Me,
   type Habit,
   type Person,
@@ -14,7 +15,7 @@ import {
 } from "../lib/model";
 import type { Query } from "./db";
 import { Fault } from "./auth";
-export const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const time = z.string().regex(timePattern);
 export const zone = z
   .string()
   .max(64)

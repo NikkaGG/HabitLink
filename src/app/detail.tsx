@@ -1,7 +1,7 @@
 import { Clock, Picker, Confirm } from "./controls";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Trophy, Users } from "lucide-react";
-import { add, all, planned, rule, stats, weekday, type Habit } from "../lib/model";
+import { add, all, planned, rule, stats, timePattern, weekday, type Habit } from "../lib/model";
 import { daysOf } from "../lib/lang";
 import { Avatar, Card, TodayGroup, type Props } from "./views";
 import { telegram } from "../lib/telegram";
@@ -172,12 +172,18 @@ export function Detail(props: Props & { h: Habit }) {
 export function Settings({ s, t, send, go, busy }: Props) {
   const [m, set] = useState(s.me),
     [denied, warn] = useState(false);
+  const validTimes = timePattern.test(m.quietstart) && timePattern.test(m.quietend);
   const zones = Array.from(new Set([m.zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") || [])]));
   const toggle = () => {
     const app = telegram();
     const update = (notify: boolean) => {
       warn(!notify && !m.notify);
-      set({ ...m, notify });
+      set({
+        ...m,
+        notify,
+        quietstart: timePattern.test(m.quietstart) ? m.quietstart : s.me.quietstart,
+        quietend: timePattern.test(m.quietend) ? m.quietend : s.me.quietend,
+      });
     };
     if (m.notify || s.demo) return update(!m.notify);
     if (app?.isVersionAtLeast("6.9")) app.requestWriteAccess(update);
@@ -187,7 +193,7 @@ export function Settings({ s, t, send, go, busy }: Props) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        send({ ...m, action: "settings" }, "home");
+        if (validTimes) send({ ...m, action: "settings" }, "home");
       }}
     >
       <div className="person profilePhoto">
@@ -246,7 +252,7 @@ export function Settings({ s, t, send, go, busy }: Props) {
           </div>
         </>
       )}
-      <button type="submit" className="primary" disabled={busy}>
+      <button type="submit" className="primary" disabled={busy || !validTimes}>
         {t("save")}
       </button>
       <small>{t("badges")}</small>

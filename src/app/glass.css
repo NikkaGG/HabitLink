@@ -393,13 +393,47 @@ form > .primary,
   background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 .clock {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  font-variant-numeric: tabular-nums;
+  width: 58%;
+  flex: none;
 }
-.clock .options {
-  max-height: 32dvh;
+.clockField {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.clock .clockField > svg {
+  position: absolute;
+  left: 14px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.clockField input {
+  padding-inline: 40px;
+  text-align: center;
+  caret-color: var(--accent);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  scroll-margin-block: 20px 96px;
+}
+.clockField input::placeholder {
+  color: var(--muted);
+}
+.clock .clockField button {
+  position: absolute;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--muted);
+}
+.clock [role="alert"] {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: #ff9fa4;
+}
+.clockField:focus-within > svg {
+  color: var(--accent);
 }
 .person.friendRow > svg {
   flex: none;
@@ -510,6 +544,7 @@ form input[type="checkbox"]:checked::before {
   color: white;
   background: #236e70;
 }
+[data-theme="light"] .clock [role="alert"],
 [data-theme="light"] .danger {
   color: #a32532;
 }
