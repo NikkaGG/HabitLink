@@ -28,6 +28,8 @@ export type Habit = Omit<Draft, "days" | "goal"> & {
   finish: string | null;
   joined: string | null;
   guest: boolean;
+  sharedBy?: Person;
+  group?: { done: number; total: number };
 };
 export type Activity = Person & {
   seq: string;

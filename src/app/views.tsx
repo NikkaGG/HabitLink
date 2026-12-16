@@ -14,6 +14,7 @@ import {
   Plus,
   Sunrise,
   Heart,
+  Users,
   X,
 } from "lucide-react";
 import { Clock, Picker } from "./controls";
@@ -129,10 +130,21 @@ export function Card({
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
   const { streak } = stats(h, s.today);
   return (
-    <article className={`card c${h.color}`}>
+    <article className={`card c${h.color}${h.group ? " groupCard" : ""}`}>
       <button type="button" className="cardMain" disabled={!open} onClick={open}>
         <Glyph n={h.icon} />
-        <span className="space" />
+        <span className="space">
+          {h.group && (
+            <span className="groupLine">
+              <Users size={14} aria-hidden />
+              <span>
+                <span className="groupTitle">{t("together")} </span>
+                {h.group.done}/{h.group.total}
+              </span>
+            </span>
+          )}
+        </span>
+        {h.sharedBy && <span className="sourceName">{h.sharedBy.name}</span>}
         <strong>{h.name}</strong>
         <span className="sub">
           {r.goal
@@ -147,7 +159,7 @@ export function Card({
           ))}
         </span>
       </button>
-      <Faces people={h.peers} />
+      <Faces people={h.sharedBy ? [h.sharedBy] : h.peers} />
       <button
         type="button"
         className="tick"

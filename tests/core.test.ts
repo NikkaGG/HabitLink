@@ -189,7 +189,25 @@ it("shared habits appear before check-in and disappear on revocation", async () 
   expect(await visible()).toEqual(["Walk"]);
   expect(await feed()).toMatchObject([{ kind: "shared", habit: "Walk" }]);
   expect((await read())?.friends[0].latestHabit).toBe("Walk");
-  expect((await read())?.habits).toEqual([]);
+  expect((await read())?.habits).toMatchObject([
+    { id: h.id, sharedBy: { id: a.state.me.id }, logs: [], reminder: null, group: { done: 0, total: 2 } },
+  ]);
+  const check = { action: "markFriend", id: h.id, day: b.state.today, value: true };
+  await expect(act(outsider.token, check)).rejects.toMatchObject({ status: 404 });
+  await expect(act(b.token, { ...check, action: "mark" })).rejects.toMatchObject({ status: 404 });
+  await expect(act(b.token, { ...check, action: "delete" })).rejects.toMatchObject({ status: 404 });
+  await expect(act(b.token, { ...check, day: add(b.state.today, 1) })).rejects.toMatchObject({ status: 400 });
+  await Promise.all([act(b.token, check), act(a.token, { ...check, action: "mark" })]);
+  const owner = async () => (await act(a.token, { action: "read" }))?.habits[0];
+  expect(await owner()).toMatchObject({ logs: [a.state.today], group: { done: 2, total: 2 } });
+  expect((await act(b.token, check))?.habits[0]).toMatchObject({
+    logs: [b.state.today],
+    group: { done: 2, total: 2 },
+  });
+  await act(b.token, { ...check, value: false });
+  expect(await owner()).toMatchObject({ logs: [a.state.today], group: { done: 1, total: 2 } });
+  expect((await read())?.habits[0]).toMatchObject({ logs: [], group: { done: 1, total: 2 } });
+  await act(a.token, { ...check, action: "mark", value: false });
   expect(await feed(outsider.token)).toEqual([]);
   await expect(socialPage(outsider.token, profile)).rejects.toMatchObject({ status: 404 });
   const edit = { ...h, action: "edit", name: "Run" };
@@ -199,20 +217,70 @@ it("shared habits appear before check-in and disappear on revocation", async () 
   await act(a.token, { action: "mark", id: h.id, day: a.state.today, value: false });
   expect(await feed()).toHaveLength(1);
   await act(a.token, { ...edit, shared: false });
+  expect((await read())?.habits).toEqual([]);
+  await expect(act(b.token, check)).rejects.toMatchObject({ status: 404 });
   expect(await visible()).toEqual([]);
   expect(await feed()).toEqual([]);
   expect((await read())?.friends[0].latestHabit).toBeNull();
   await act(a.token, edit);
   expect(await feed()).toMatchObject([{ kind: "shared", habit: "Run" }]);
   await act(a.token, { action: "archive", id: h.id });
+  expect((await read())?.habits).toEqual([]);
+  await expect(act(b.token, check)).rejects.toMatchObject({ status: 404 });
   expect(await visible()).toEqual([]);
   expect(await feed()).toEqual([]);
   expect((await read())?.friends[0].latestHabit).toBeNull();
   await act(a.token, { action: "archive", id: h.id });
   await act(b.token, { ...profile, action: "block" });
+  await expect(act(b.token, check)).rejects.toMatchObject({ status: 404 });
   await expect(visible()).rejects.toMatchObject({ status: 404 });
   expect(await feed()).toEqual([]);
   expect((await read())?.friends).toEqual([]);
+});
+it("friendship shows existing cards, team invites keep one card and a third friend cannot reshare", async () => {
+  const a = await user("host"),
+    b = await user("partner"),
+    c = await user("third");
+  const h = { ...habit(), shared: true };
+  await act(a.token, h);
+  await act(c.token, { action: "accept", token: await invite(b.token) });
+  const accepted = await act(b.token, { action: "accept", token: await invite(a.token) });
+  expect(accepted?.habits).toMatchObject([{ id: h.id, sharedBy: { id: a.state.me.id } }]);
+  const mark = { action: "markFriend", id: h.id, day: b.state.today, value: true };
+  await act(b.token, mark);
+  expect((await act(c.token, { action: "read" }))?.habits).toEqual([]);
+  const joined = await act(b.token, { action: "accept", token: await invite(a.token, { id: h.id }) });
+  expect(joined?.habits).toMatchObject([
+    { guest: true, logs: [b.state.today], group: { done: 1, total: 2 } },
+  ]);
+  expect((await act(a.token, { action: "read" }))?.habits).toMatchObject([
+    { id: h.id, group: { done: 1, total: 2 } },
+  ]);
+  expect((await act(c.token, { action: "read" }))?.habits).toEqual([]);
+  await expect(act(b.token, mark)).rejects.toMatchObject({ status: 404 });
+});
+it("group totals count current direct friends once without exposing the other friend's identity", async () => {
+  const a = await user("countOwner"),
+    b = await user("countB"),
+    c = await user("countC");
+  for (const friend of [b, c]) await act(friend.token, { action: "accept", token: await invite(a.token) });
+  const h = { ...habit(), shared: true };
+  await act(a.token, h);
+  await act(a.token, { ...habit(), shared: true });
+  for (const friend of [b, c])
+    await act(friend.token, { action: "markFriend", id: h.id, day: friend.state.today, value: true });
+  const read = () => act(b.token, { action: "read" });
+  const result = await read();
+  expect(result?.habits).toMatchObject([
+    { id: h.id, group: { done: 2, total: 3 }, logs: [b.state.today] },
+    { group: { done: 0, total: 3 }, logs: [] },
+  ]);
+  expect(JSON.stringify(result)).not.toContain(c.state.me.id);
+  await act(a.token, { action: "remove", id: c.state.me.id });
+  expect((await read())?.habits[0].group).toEqual({ done: 1, total: 2 });
+  expect((await act(c.token, { action: "read" }))?.habits).toEqual([]);
+  await act(a.token, { action: "delete", id: h.id });
+  expect((await read())?.habits).toHaveLength(1);
 });
 it("consent, private data, challenges, feed revocation and block", async () => {
   const a = await user("alice"),

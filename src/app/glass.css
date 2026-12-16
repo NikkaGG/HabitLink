@@ -70,6 +70,42 @@ nav button[aria-current="page"] {
     inset 0 0 0 1px #ffffff0d,
     0 4px 12px #0002;
 }
+.groupCard .space {
+  min-height: 35px;
+}
+.sourceName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 19px;
+  opacity: 0.85;
+}
+.groupLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  margin-top: 9px;
+}
+.card:not(:first-child) .groupTitle,
+.card:not(:has(.sourceName)) .groupTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.dailyResult {
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
 .metrics {
   padding: 16px 6px;
   border-radius: 20px;

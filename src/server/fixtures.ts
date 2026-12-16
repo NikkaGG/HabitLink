@@ -16,7 +16,9 @@ export async function seed(q: Query, uid: string, key: string, today: string) {
       friend.id,
     ]);
   }
-  for (const i of [4, 3, 2, 1, 0]) {
+  // The home references contain only the three/five configured habits.
+  const activity = key === "feed" || key === "preview";
+  for (const i of activity ? [4, 3, 2, 1, 0] : []) {
     const id = await create(
       q,
       ids[i],

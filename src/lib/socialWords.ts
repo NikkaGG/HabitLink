@@ -7,6 +7,7 @@ export const extra = {
   friend: ["is now your friend", "теперь ваш друг"],
   namedFriend: ["is now {name}’s friend", "теперь дружит с пользователем {name}"],
   today: ["Today", "Сегодня"],
+  together: ["Together", "Вместе"],
   more: ["Load more", "Загрузить ещё"],
   none: ["No activity yet", "Пока нет событий"],
   nobody: ["No friends yet", "Пока нет друзей"],

@@ -36,6 +36,16 @@ export function Detail(props: Props & { h: Habit }) {
           }
         />
       </section>
+      {h.group && (
+        <div className="line dailyResult">
+          <span>
+            {t("you")} · {t("today")} {Number(h.logs.includes(s.today))}/1
+          </span>
+          <span>
+            {t("together")} {h.group.done}/{h.group.total}
+          </span>
+        </div>
+      )}
       <div className="metrics">
         {(["streak", "best", "rate"] as const).map((k, i) => (
           <div key={k}>
@@ -116,7 +126,14 @@ export function Detail(props: Props & { h: Habit }) {
           />
         </>
       )}
-      {!h.archived && (
+      {h.sharedBy && (
+        <button type="button" className="person" onClick={() => go("profile", h.sharedBy?.id)}>
+          <Avatar p={h.sharedBy} />
+          <strong>{h.sharedBy.name}</strong>
+          <ChevronRight size={18} />
+        </button>
+      )}
+      {!h.sharedBy && !h.archived && (
         <>
           <button type="button" className="primary" onClick={() => go("edit")}>
             {t("edit")}
@@ -142,19 +159,22 @@ export function Detail(props: Props & { h: Habit }) {
           )}
         </>
       )}
-      {h.joined ? (
-        <Confirm
-          t={t}
-          danger={false}
-          label={t("archive")}
-          action={() => send({ action: "archive", id: h.id }, "home")}
-        />
-      ) : (
-        <button type="button" className="row" onClick={() => send({ action: "archive", id: h.id }, "home")}>
-          {t(h.archived ? "restore" : "archive")}
-        </button>
+      {!h.sharedBy &&
+        (h.joined ? (
+          <Confirm
+            t={t}
+            danger={false}
+            label={t("archive")}
+            action={() => send({ action: "archive", id: h.id }, "home")}
+          />
+        ) : (
+          <button type="button" className="row" onClick={() => send({ action: "archive", id: h.id }, "home")}>
+            {t(h.archived ? "restore" : "archive")}
+          </button>
+        ))}
+      {!h.sharedBy && (
+        <Confirm t={t} label={t("del")} action={() => send({ action: "delete", id: h.id }, "home")} />
       )}
-      <Confirm t={t} label={t("del")} action={() => send({ action: "delete", id: h.id }, "home")} />
     </div>
   );
 }

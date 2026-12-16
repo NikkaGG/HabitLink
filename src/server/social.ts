@@ -80,6 +80,10 @@ export async function social(
           throw new Fault(409);
         const d = rule(h, local(i.zone).day);
         const hid = await create(q, actor, { ...h, ...d, reminder: null }, today);
+        await q(
+          "insert into log(hid,day) select $1,day from friend_log where hid=$2 and uid=$3 and day=$4 on conflict do nothing",
+          [hid, h.id, actor, today],
+        );
         await q("insert into member values($1,$2,$3,$4)", [i.tid, actor, hid, today]);
         await q("insert into event(actor,hid,kind) values($1,$2,'join')", [actor, hid]);
       }

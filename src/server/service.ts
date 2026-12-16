@@ -4,6 +4,7 @@ import { demo, transaction, type Query } from "./db";
 import { Fault, hash, random, verify } from "./auth";
 import { draft, habits, mark, owned, people, save, time, zone, leave } from "./habits";
 import { social } from "./social";
+import { homeHabits, markFriend } from "./shared";
 import { openEntry } from "./entry";
 import { seed } from "./fixtures";
 const id = z.uuid();
@@ -13,12 +14,15 @@ export function todayFor(me: Me) {
   return demo() && process.env.E2E && me.name === "Fixture" ? "2019-01-30" : local(me.zone).day;
 }
 export async function state(q: Query, me: Me): Promise<State> {
+  const today = todayFor(me);
+  const own = await habits(q, me.id);
+  const friends = await people(q, me.id);
   return {
     me,
-    today: todayFor(me),
+    today,
     demo: demo(),
-    habits: await habits(q, me.id),
-    friends: await people(q, me.id),
+    habits: friends.length ? await homeHabits(q, me, today, own) : own,
+    friends,
     blocked: await people(q, me.id, true),
     badges: await q("select kind,earned from badge where uid=$1", [me.id]),
   };
@@ -33,7 +37,7 @@ export async function login(input: Record<string, unknown>) {
   const fixture = demo() && ["preview", "social", "custom", "gym", "feed"].includes(key);
   const user = demo()
     ? {
-        telegram: (fixture ? "sample2-" : "dev-") + key,
+        telegram: (fixture ? "sample3-" : "dev-") + key,
         name: key === "feed" ? "Jacob" : fixture ? (process.env.E2E ? "Fixture" : "Alex") : key,
         photo: "/man.png",
         username: null,
@@ -110,9 +114,12 @@ export async function act(token: string, input: Record<string, unknown>) {
       case "edit":
         await save(q, me, today, id.parse(input.id), draft.parse(input), input.action === "create");
         break;
-      case "mark":
-        await mark(q, me, today, id.parse(input.id), date.parse(input.day), z.boolean().parse(input.value));
+      case "markFriend":
+      case "mark": {
+        const write = input.action === "markFriend" ? markFriend : mark;
+        await write(q, me, today, id.parse(input.id), date.parse(input.day), z.boolean().parse(input.value));
         break;
+      }
       case "archive":
       case "delete":
       case "leave": {

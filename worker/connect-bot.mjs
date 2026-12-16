@@ -9,6 +9,23 @@ const {
   BOT_TOKEN,
   WEBHOOK_SECRET,
 } = process.env;
+// Apply the additive shared check-in migration before Vercel switches domains.
+if (VERCEL_ENV === "production" && VERCEL_GIT_COMMIT_MESSAGE?.includes("[friend-log]")) {
+  const { readFile } = await import("node:fs/promises");
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000 });
+  try {
+    const sql = await readFile(new URL("../migrations/002.sql", import.meta.url), "utf8");
+    await client.connect();
+    await client.query(`BEGIN; SET LOCAL lock_timeout='5s'; ${sql} COMMIT;`);
+    await client.query("select hid,uid,day from friend_log limit 0");
+    console.log("HabitLink friend_log migration verified");
+  } catch {
+    throw new Error("HabitLink friend_log migration failed");
+  } finally {
+    await client.end();
+  }
+}
 async function telegram(method, body = {}) {
   const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: "POST",

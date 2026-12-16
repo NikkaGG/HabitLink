@@ -5,7 +5,7 @@ export type Query = <T = Record<string, string>>(sql: string, params?: unknown[]
 const shared = globalThis as typeof globalThis & { database?: Promise<Pool | PGlite> };
 export const demo = () =>
   process.env.NODE_ENV !== "production" && !process.env.BOT_TOKEN && !process.env.DATABASE_URL;
-const schema = () => readFileSync("migrations/001.sql", "utf8");
+const schema = () => ["001", "002"].map((id) => readFileSync(`migrations/${id}.sql`, "utf8")).join("\n");
 async function connect() {
   if (process.env.DATABASE_URL) return new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
   if (process.env.NODE_ENV === "production") throw Error("Missing DATABASE_URL");

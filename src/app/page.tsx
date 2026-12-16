@@ -152,7 +152,8 @@ export default function Page() {
     const job = writes.current.then(async () => {
       if (!session || session !== token.current) return;
       try {
-        const result: State = await api(body, session);
+        const shared = s?.habits.some((h) => h.id === id && h.sharedBy);
+        const result: State = await api(shared ? { ...body, action: "markFriend" } : body, session);
         if (session !== token.current) return;
         set(result);
         try {
@@ -226,6 +227,7 @@ export default function Page() {
         prefetch.current = undefined;
         feedCache.current = undefined;
       }
+      if (action === "read" && view === "detail" && !data?.habits.some((h) => h.id === id)) go("home");
       set(data || undefined);
       if (data && next && screen === navigation.current) go(next);
       if (!data) {
@@ -271,16 +273,24 @@ export default function Page() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: preserve forms across background changes
   useEffect(() => {
     if (!s?.me.onboard || !["home", "detail"].includes(view)) return;
-    const refresh = () => {
-      if (!document.hidden) send({ action: "read" });
+    const app = telegram();
+    let pending = false;
+    const refresh = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      await send({ action: "read" });
+      pending = false;
     };
+    if (view === "home" && navigation.current > 0) refresh();
+    app?.onEvent("activated", refresh);
     document.addEventListener("visibilitychange", refresh);
-    const timer = setInterval(refresh, 60000);
+    const timer = setInterval(refresh, 15000);
     return () => {
       clearInterval(timer);
+      app?.offEvent("activated", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [s?.me.onboard, view, s?.me.id]);
+  }, [s?.me.onboard, view, s?.me.id, id]);
   if (!s)
     return (
       <main className="center" lang={ru ? "ru" : "en"}>
@@ -317,7 +327,8 @@ export default function Page() {
         if (!pending) return h;
         const logs = h.logs.filter((d) => d !== pending.day);
         if (pending.value) logs.push(pending.day);
-        return { ...h, logs };
+        const delta = pending.day === s.today ? Number(pending.value) - Number(h.logs.includes(s.today)) : 0;
+        return { ...h, logs, group: h.group && { ...h.group, done: h.group.done + delta } };
       })
     : s.habits;
   const props = {
