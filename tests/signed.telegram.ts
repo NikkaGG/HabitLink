@@ -55,48 +55,52 @@ async function webview(p: Page, first_name: string, start_param = "", age = 0, v
     : "?startapp=bogus&as=preview";
   await p.goto(`/${route}`);
 }
-test("Bot button signed A to B through onboarding, retry, feed and both friend lists", async ({
-  page,
-  context,
-}) => {
-  await webview(page, "Alice");
-  await button(page, "Get started").click();
-  await button(page, "Friends").click();
-  await button(page, "Invite a friend").click();
-  await button(page, "Invite a friend").click();
-  const link = await page.getByLabel("Copy link").inputValue();
-  expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?start=[a-zA-Z0-9_-]{32}$/);
-  expect(await page.locator("html").getAttribute("data-share")).toBe(
-    `https://t.me/share/url?url=${encodeURIComponent(link)}`,
-  );
-  await button(page, "Close").click();
-  const b = await context.newPage();
-  const param = new URL(link).searchParams.get("start") || "";
-  await webview(b, "Bob", param, 0, true);
-  let failed = false;
-  await b.route("**/api", (route) => {
-    if (!failed && route.request().postDataJSON().action === "preview") {
-      failed = true;
-      return route.abort();
-    }
-    return route.continue();
+for (const viaBot of [false, true]) {
+  test(`${viaBot ? "Legacy bot button" : "Main Mini App"} signed A to B through onboarding, retry, feed and both friend lists`, async ({
+    page,
+    context,
+  }) => {
+    await webview(page, "Alice");
+    await button(page, "Get started").click();
+    await button(page, "Friends").click();
+    await button(page, "Invite a friend").click();
+    await button(page, "Invite a friend").click();
+    const link = await page.getByLabel("Copy link").inputValue();
+    expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
+    expect(await page.locator("html").getAttribute("data-share")).toBe(
+      `https://t.me/share/url?url=${encodeURIComponent(link)}`,
+    );
+    await button(page, "Close").click();
+    const b = await context.newPage();
+    const param = new URL(link).searchParams.get("startapp") || "";
+    await webview(b, "Bob", param, 0, viaBot);
+    let failed = false;
+    await b.route("**/api", (route) => {
+      if (!failed && route.request().postDataJSON().action === "preview") {
+        failed = true;
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await button(b, "Get started").click();
+    await expect(b.locator("main").getByRole("alert")).toContainText("Couldn’t connect");
+    await button(b, "Retry").click();
+    await expect(b.getByText("Alice")).toBeVisible();
+    await button(b, "Accept").click();
+    await expect(button(b, "Alice")).toBeVisible();
+    await button(page, "Friends").click();
+    await expect(button(page, "Bob")).toBeVisible();
+    await button(b, "Activity").click();
+    await expect(b.getByText("is now your friend")).toBeVisible();
+    await button(b, "Friends").click();
+    await b.locator("summary").click();
+    await b
+      .getByLabel("Paste the link or code")
+      .fill(link.replace("?startapp=", viaBot ? "?start=" : "/HabitLink?startapp="));
+    await button(b, "Review invitation").click();
+    await expect(b.locator("main").getByRole("alert")).toContainText("expired");
   });
-  await button(b, "Get started").click();
-  await expect(b.locator("main").getByRole("alert")).toContainText("Couldn’t connect");
-  await button(b, "Retry").click();
-  await expect(b.getByText("Alice")).toBeVisible();
-  await button(b, "Accept").click();
-  await expect(button(b, "Alice")).toBeVisible();
-  await button(page, "Friends").click();
-  await expect(button(page, "Bob")).toBeVisible();
-  await button(b, "Activity").click();
-  await expect(b.getByText("is now your friend")).toBeVisible();
-  await button(b, "Friends").click();
-  await b.locator("summary").click();
-  await b.getByLabel("Paste the link or code").fill(link.replace("?start=", "/HabitLink?startapp="));
-  await button(b, "Review invitation").click();
-  await expect(b.locator("main").getByRole("alert")).toContainText("expired");
-});
+}
 test("expired Telegram launch", async ({ page }) => {
   await webview(page, "Alice", "", 700);
   await expect(page.getByText(/Session expired/)).toBeVisible();

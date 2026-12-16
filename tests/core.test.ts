@@ -61,8 +61,8 @@ it("signed bot handoff invitation, profile update, single use and session expiry
     const next = await as(311, "Alice");
     expect(next.state.me).toMatchObject({ id: a.state.me.id, name: "Alice", onboard: true });
     const url = (await act(next.token, { action: "invite" }))?.link || "";
-    expect(url).toMatch(/^https:\/\/t\.me\/habitlink_robot\?start=[a-zA-Z0-9_-]{32}$/);
-    const token = new URL(url).searchParams.get("start") || "";
+    expect(url).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
+    const token = new URL(url).searchParams.get("startapp") || "";
     await expect(act(a.token, { action: "preview", token })).rejects.toMatchObject({ status: 422 });
     vi.stubEnv("APP_URL", "https://example.test");
     vi.stubEnv("WEBHOOK_SECRET", "test-hook");
