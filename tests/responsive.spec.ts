@@ -1,6 +1,33 @@
 import { test, expect, type Page } from "@playwright/test";
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 const key = () => crypto.randomUUID().slice(0, 8);
+
+test("home list and invite button stop above the safe-area dock", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?as=preview");
+  const home = page.locator("main");
+  const invite = button(page, "Invite a friend");
+  await expect(invite).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--tg-safe-area-inset-bottom", "24px");
+    document.documentElement.style.setProperty("--tg-content-safe-area-inset-bottom", "10px");
+  });
+  const dock = await page.locator("nav").boundingBox();
+  if (!dock) throw Error("Navigation is missing");
+  expect(dock.y + dock.height).toBeLessThanOrEqual(568 - 34);
+  const edge = await home.evaluate((list) => {
+    list.scrollTop = list.scrollHeight;
+    return list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
+  });
+  expect(edge).toBeLessThanOrEqual(dock.y);
+  const bounds = await invite.boundingBox();
+  if (!bounds) throw Error("Invitation is missing");
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(edge);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await button(page, "My habits").click();
+  await expect(home).toHaveJSProperty("scrollTop", 0);
+});
+
 test("two identical habits keep independent marks during slow writes and reload", async ({ page }) => {
   await page.goto(`/?as=${key()}`);
   await button(page, "Get started").click();

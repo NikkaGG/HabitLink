@@ -18,6 +18,7 @@ import {
   Sunrise,
   Heart,
   Users,
+  UserRoundPlus,
   X,
 } from "lucide-react";
 import { Clock, Picker, Sheet } from "./controls";
@@ -234,6 +235,7 @@ export function Card({
     ok = h.logs.includes(s.today),
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
   const { streak } = stats(h, s.today);
+  const progress = `${t("lastSeven")}: ${count}/7`;
   return (
     <article className={`card c${h.color}${h.group ? " groupCard" : ""}`}>
       <button type="button" className="cardMain" disabled={!open} onClick={open}>
@@ -258,7 +260,7 @@ export function Card({
               ? t("daily")
               : r.days.map((i) => daysOf(s.me.lang === "ru")[i]).join(", ")}
         </span>
-        <span className="meter">
+        <span className="meter" role="img" aria-label={progress} title={progress}>
           {all.map((i) => (
             <i key={i} className={i < count ? "lit" : ""} />
           ))}
@@ -312,9 +314,9 @@ export function Home(props: Props) {
           {t("empty")}
         </button>
       )}
-      <button type="button" className="invite" onClick={() => go("invite", "")}>
-        <Plus size={22} />
-        {t("invite")}
+      <button type="button" className="invite" aria-label={t("invite")} onClick={() => go("invite", "")}>
+        <UserRoundPlus size={22} aria-hidden />
+        <span>{t("invite")}</span>
         <Faces people={s.friends} />
       </button>
     </>

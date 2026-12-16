@@ -24,6 +24,7 @@ export const words = {
   add: ["New habit", "Новая привычка"],
   invite: ["Invite a friend", "Пригласить друга"],
   daily: ["every day", "каждый день"],
+  lastSeven: ["Check-ins in the last 7 days", "Отметки за последние 7 дней"],
   weekly: ["days / week", "дн. в неделю"],
   save: ["Save", "Сохранить"],
   name: ["Habit name", "Название привычки"],

@@ -33,6 +33,7 @@ export default function Page() {
   const writes = useRef(Promise.resolve());
   const revision = useRef(0);
   const navigation = useRef(0);
+  const main = useRef<HTMLElement>(null);
   const latestRead = useRef(0);
   const feedCache = useRef<State["feed"]>(undefined);
   const prefetch = useRef<Promise<Pick<State, "feed">> | undefined>(undefined);
@@ -57,6 +58,7 @@ export default function Page() {
     else if (["friends", "home", "activity", "settings"].includes(v)) select("");
     show(v);
     fail(undefined);
+    main.current?.scrollTo(0, 0);
     window.scrollTo(0, 0);
   }
   async function start() {
@@ -366,7 +368,7 @@ export default function Page() {
   const h = habits.find((x) => x.id === id);
   const tabs = ["home", "activity", "friends", "settings"] as const;
   return (
-    <main>
+    <main ref={main}>
       {poster && s.demo && s.me.onboard && (
         <Presentation view={view} friends={s.friends} label={t("close")} dismiss={() => setPoster(false)} />
       )}

@@ -65,13 +65,14 @@ strong {
 }
 nav {
   position: fixed;
-  bottom: calc(14px + var(--bottom));
+  bottom: var(--dock-offset);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: space-around;
   gap: 6px;
+  height: var(--dock-height);
   padding: 5px;
   background: #242424f5;
   border-radius: 36px;
@@ -136,8 +137,14 @@ header h1 {
   font-weight: 575;
   opacity: 0.96;
 }
+header h1:where(:has(+ .round)) {
+  margin-inline-end: 48px;
+  font-size: clamp(26px, 8.05vw, 31.25px);
+  line-height: clamp(32px, 9.75vw, 38px);
+  text-wrap: balance;
+}
 header small {
-  color: #999;
+  color: var(--muted);
   margin-left: 2px;
   font-weight: 520;
   opacity: 0.86;
@@ -157,6 +164,8 @@ header small {
   --panel: #252525;
   --radius: 20px;
   --tap: 130ms;
+  --dock-height: 56px;
+  --dock-offset: calc(14px + var(--bottom));
   --top: calc(
     var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) +
     var(--tg-content-safe-area-inset-top, 0px)
@@ -235,12 +244,16 @@ header small {
   flex: 1;
   min-height: 26px;
 }
-.sub {
-  font-size: 15px;
-  line-height: 21px;
-  opacity: 0.68;
+.cardMain .sub {
+  max-width: 100%;
   margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 450;
+  letter-spacing: -0.015em;
+  opacity: 0.91;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .meter {
   display: flex;
@@ -287,14 +300,24 @@ header small {
   border-radius: 40px;
   background: #222;
   min-height: 56px;
-  margin-top: 28px;
+  margin-top: clamp(16px, 3.5dvh, 28px);
   justify-content: start;
   gap: 12px;
-  color: #aaa;
-  padding: 6px 11px 6px 17px;
-  opacity: 0.94;
-  font-weight: 520;
-  letter-spacing: 0;
+  color: var(--muted);
+  padding: 8px 12px 8px 17px;
+  line-height: 1.3;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  text-align: start;
+}
+.invite > svg {
+  color: var(--accent);
+  flex: none;
+}
+.invite > span:first-of-type {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .center {
   align-items: center;
@@ -597,9 +620,13 @@ form + .error {
   position: static;
 }
 .cardMain strong {
-  font-weight: 520;
-  letter-spacing: -0.25px;
-  opacity: 0.96;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  font-size: 15.625px;
+  line-height: 1.22;
+  font-weight: 550;
+  letter-spacing: -0.01em;
 }
 main:has(.event) header {
   top: -3px;
@@ -633,7 +660,7 @@ main:has(.event) header h1 {
   opacity: 1;
 }
 .meter .lit {
-  opacity: 0.84;
+  opacity: 0.8;
 }
 .card .faces {
   position: absolute;
@@ -641,11 +668,12 @@ main:has(.event) header h1 {
   right: 55px;
 }
 .invite .faces {
+  flex: none;
   margin-left: auto;
 }
 .invite .avatar {
-  height: 42px;
-  width: 42px;
+  height: 36px;
+  width: 36px;
 }
 .person .avatar {
   width: 44px;
@@ -720,18 +748,6 @@ main:has(.event) header h1 {
   display: block;
   margin: 3px 0;
 }
-.cardMain .sub {
-  font-weight: 500;
-}
-.card .sub {
-  font-weight: 410;
-  font-size: 15px;
-  letter-spacing: -0.3px;
-  position: relative;
-  left: -1px;
-  top: 1px;
-  opacity: 0.62;
-}
 .event .activityHabit {
   opacity: 1;
   letter-spacing: 0.05px;
@@ -755,13 +771,11 @@ button:active:enabled {
   height: 53%;
 }
 
-.card:first-child strong {
+.card:first-child .cardMain strong {
   margin-bottom: 2px;
-  font-size: 16.36px;
-  line-height: 20px;
-  letter-spacing: 0;
-  font-weight: 470;
-  opacity: 0.95;
+  font-size: 17px;
+  line-height: 1.18;
+  font-weight: 560;
 }
 header .round:before {
   inset: 4px;
@@ -771,14 +785,6 @@ header .round:before {
 }
 .card .meter i {
   border-radius: 4.6px;
-}
-.card:not(:first-child) strong {
-  font-size: 15.6px;
-  line-height: 19px;
-  font-weight: 520;
-  letter-spacing: -0.075px;
-  text-rendering: geometricPrecision;
-  opacity: 0.95;
 }
 .card:first-child .meter {
   width: 72%;
@@ -796,8 +802,10 @@ header .round:before {
   position: absolute;
   bottom: 11px;
   right: 16px;
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: 13px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.95;
 }
 .art .avatar:last-child {
   top: auto;
@@ -816,18 +824,6 @@ header .round:before {
 }
 .card:not(:first-child) .meter {
   margin-top: 12px;
-  position: relative;
-  left: -1px;
-  gap: 4.88px;
-}
-.card:not(:first-child) .cardMain {
-  padding-bottom: 14px;
-}
-.card .meter .lit {
-  opacity: 0.8;
-}
-.card:not(:first-child) .sub {
-  margin-top: 2px;
 }
 .event .long .activityHabit {
   display: flex;
@@ -918,6 +914,15 @@ header .round:before {
   }
 }
 @media (max-width: 374px) {
+  .invite {
+    gap: 8px;
+    padding-inline: 14px 10px;
+    font-size: 15px;
+  }
+  .invite .avatar {
+    width: 30px;
+    height: 30px;
+  }
   .cardMain {
     padding: 13px 11px;
   }

@@ -510,7 +510,6 @@ form input[type="checkbox"]:checked::before {
     p,
     small,
     legend,
-    .invite,
     .back,
     .metrics,
     .cross,
@@ -571,9 +570,6 @@ form input[type="checkbox"]:checked::before {
   --base: #f5c7e6;
   --ink: #79245b;
 }
-[data-theme="light"] .card .sub {
-  opacity: 0.85;
-}
 [data-theme="light"] .event .activityHabit {
   opacity: 1;
 }
@@ -605,6 +601,20 @@ form input[type="checkbox"]:checked::before {
 }
 .profilePhoto .avatar img {
   filter: none;
+}
+/* Clip the feed at the dock, not just at the end of a long list. The fixed
+   navigation stays in the viewport; its height and insets are shared with ui.css. */
+main:has(> .grid):has(> nav) {
+  height: min(100dvh, var(--height, 100dvh));
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-block: clamp(14px, 4dvh, 30px) 12px;
+  border-top: var(--top) solid transparent;
+  border-bottom: calc(var(--dock-height) + var(--dock-offset) + 10px) solid transparent;
+}
+main:has(> .grid):has(> nav)::-webkit-scrollbar {
+  display: none;
 }
 body > main:not(.center):not(:has(> nav)) {
   padding-bottom: calc(14px + var(--bottom));
@@ -678,8 +688,16 @@ body > main:not(.center):has(> .editor) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tick[aria-pressed="true"]::before {
-    transition: background-color 0.13s;
+  .tick::before {
+    transition: background-color var(--tap);
+  }
+  .meter i {
+    transition: opacity 180ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cardMain, .tick, .invite, nav button, header .round):active:enabled {
+    transform: none;
   }
 }
 .pasteInvite {
