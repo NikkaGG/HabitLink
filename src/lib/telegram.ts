@@ -7,13 +7,14 @@ type App = {
   ready(): void;
   expand(): void;
   close(): void;
+  viewportHeight?: number;
   viewportStableHeight: number;
   isVersionAtLeast: (s: string) => boolean;
   onEvent: (s: string, fn: () => void) => void;
   offEvent: (s: string, fn: () => void) => void;
   setHeaderColor: (s: string) => void;
   BackButton: { show(): void; hide(): void; onClick(fn: () => void): void; offClick(fn: () => void): void };
-  HapticFeedback: { notificationOccurred: (type: string) => void };
+  HapticFeedback?: { impactOccurred?: (type: "light") => void };
   openTelegramLink(url: string): void;
   requestWriteAccess(fn: (allowed: boolean) => void): void;
 };
@@ -35,6 +36,10 @@ export function setup() {
   };
   const resize = () => {
     if (app.viewportStableHeight > 0) root.style.setProperty("--height", `${app.viewportStableHeight}px`);
+    // Use the changing visible height for launch only; scrolling screens use the stable height.
+    if (app.viewportHeight && app.viewportHeight > 0)
+      root.style.setProperty("--launch-height", `${app.viewportHeight}px`);
+    else root.style.removeProperty("--launch-height");
   };
   theme();
   resize();

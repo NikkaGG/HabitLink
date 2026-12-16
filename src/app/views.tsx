@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { Clock, Picker, Sheet } from "./controls";
 import Image from "next/image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   all,
   add,
@@ -234,7 +234,10 @@ export function Card({
   const r = rule(h, s.today),
     ok = h.logs.includes(s.today),
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
-  const { streak } = stats(h, s.today);
+  const { created, logs, versions } = h;
+  const { today } = s;
+  const { streak } = useMemo(() => stats({ created, logs, versions }, today), [created, logs, versions, today]);
+  const pending = !!marking?.has(h.id);
   const progress = `${t("lastSeven")}: ${count}/7`;
   return (
     <article className={`card c${h.color}${h.group ? " groupCard" : ""}`}>
@@ -275,11 +278,15 @@ export function Card({
         type="button"
         className="tick"
         aria-label={`${t("check")} ${h.name}`}
-        disabled={busy || marking?.has(h.id) || !mark || !planned(h, s.today)}
+        disabled={!mark || !planned(h, s.today)}
+        aria-disabled={busy || pending || undefined}
         aria-pressed={ok}
-        onClick={mark}
+        data-mark-pending={pending || undefined}
+        onClick={() => {
+          if (!busy && !pending) mark?.();
+        }}
       >
-        <Check size={17} strokeWidth={2.5} />
+        <Check size={17} strokeWidth={2.5} aria-hidden />
       </button>
       {streak > 0 && (
         <span className="flame">

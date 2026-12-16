@@ -46,8 +46,11 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
   const weekProgress = weekTowardGoal(h, s.today);
   const doneToday = h.logs.includes(s.today);
   const plannedToday = planned(h, s.today);
-  const locked = busy || !!props.marking?.has(h.id);
-  const mark = (day: string) => send({ action: "mark", id: h.id, day, value: !h.logs.includes(day) });
+  const pendingMark = !!props.marking?.has(h.id);
+  const locked = busy || pendingMark;
+  const mark = (day: string) => {
+    if (!locked) send({ action: "mark", id: h.id, day, value: !h.logs.includes(day) });
+  };
   const showSchedule = schedule.goal
     ? `${schedule.goal} ${t("weekly")}`
     : schedule.days.length === 7
@@ -83,7 +86,8 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
             className="habitToday"
             data-done={doneToday}
             aria-label={doneToday ? t("undoToday") : undefined}
-            disabled={locked}
+            aria-disabled={locked || undefined}
+            data-mark-pending={pendingMark || undefined}
             onClick={() => mark(s.today)}
           >
             {doneToday ? <Check size={17} aria-hidden /> : <Circle size={17} aria-hidden />}
@@ -144,7 +148,8 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
               aria-label={`${formatDay.format(new Date(day))}: ${t(calendarStatus[state])}`}
               aria-pressed={state === "done"}
               data-day={state}
-              disabled={locked || h.archived || day > s.today || !planned(h, day)}
+              disabled={h.archived || day > s.today || !planned(h, day)}
+              aria-disabled={locked || undefined}
               onClick={() => mark(day)}
             >
               <span>{+day.slice(-2)}</span>

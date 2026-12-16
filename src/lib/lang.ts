@@ -32,6 +32,7 @@ export const words = {
   color: ["Color", "Цвет"],
   cancel: ["Cancel", "Отмена"],
   start: ["Get started", "Начать"],
+  loading: ["Loading", "Загрузка"],
   slogan: ["Build habits together", "Развивайте привычки вместе"],
   offline: ["Couldn’t connect. Check your connection.", "Нет связи. Проверьте подключение."],
   error: ["Couldn’t save changes. Try again.", "Не удалось сохранить изменения. Повторите попытку."],

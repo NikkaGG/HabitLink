@@ -12,6 +12,7 @@ import { Presentation } from "./presentation";
 import "./presentation.css";
 import "./glass.css";
 import "./refinements.css";
+import "./interactions.css";
 async function api(body: Record<string, unknown>, token = "") {
   const res = await fetch("/api", {
     method: "POST",
@@ -157,6 +158,11 @@ export default function Page() {
     revision.current++;
     fail(undefined);
     updateMarks((prev) => new Map(prev).set(id, { day: String(body.day), value: Boolean(body.value) }));
+    // A touch tick acknowledges the tap, not server success. Errors still roll back the overlay.
+    try {
+      const app = telegram();
+      if (app?.isVersionAtLeast("6.1")) app.HapticFeedback?.impactOccurred?.("light");
+    } catch {}
     const job = writes.current.then(async () => {
       if (!session || session !== token.current) return;
       try {
@@ -164,10 +170,6 @@ export default function Page() {
         const result: State = await api(shared ? { ...body, action: "markFriend" } : body, session);
         if (session !== token.current) return;
         set(result);
-        try {
-          const app = telegram();
-          if (app?.isVersionAtLeast("6.1")) app.HapticFeedback?.notificationOccurred("success");
-        } catch {}
       } catch (e) {
         if (session === token.current) {
           if (e === 401) expire();
@@ -321,7 +323,7 @@ export default function Page() {
   }, [s?.me.onboard, view, s?.me.id, id, hasGroups]);
   if (!s)
     return (
-      <main className="center" lang={ru ? "ru" : "en"}>
+      <main className="center launchScreen" lang={ru ? "ru" : "en"}>
         {error ? (
           <>
             <p role="alert">{t(error)}</p>
@@ -345,7 +347,7 @@ export default function Page() {
             )}
           </>
         ) : (
-          <span className="loader" />
+          <span className="loader" role="status" aria-label={t("loading")} />
         )}
       </main>
     );
