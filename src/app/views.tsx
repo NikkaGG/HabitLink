@@ -105,6 +105,7 @@ export type Props = {
   s: State;
   t: T;
   go: (view: string, id?: string) => void;
+  back: () => void;
   send: (body: Record<string, unknown>, next?: string) => Promise<State | null | undefined>;
   busy: boolean;
   marking?: ReadonlySet<string>;
@@ -329,7 +330,7 @@ export function Home(props: Props) {
     </>
   );
 }
-export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
+export function Editor({ h, s, t, send, back, busy }: Props & { h?: Habit }) {
   const [id] = useState(() => h?.id || crypto.randomUUID());
   const [name, setName] = useState(h?.name || ""),
     [color, setColor] = useState(h?.color ?? 1),
@@ -372,7 +373,7 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
           type="button"
           className="round"
           aria-label={t("close")}
-          onClick={() => go(h ? "detail" : "home")}
+          onClick={back}
         >
           <X />
         </button>

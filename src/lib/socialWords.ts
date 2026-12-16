@@ -65,6 +65,7 @@ export const extra = {
   team: ["Team", "Команда"],
   you: ["You", "Вы"],
   inviteTo: ["Invite your friends to", "Пригласите друзей"],
+  haveInvite: ["Already have an invite link?", "Уже есть ссылка или код?"],
   accept: ["Accept", "Принять"],
   decline: ["Decline", "Отклонить"],
   request: ["Friend invitation", "Приглашение в друзья"],

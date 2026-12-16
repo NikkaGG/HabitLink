@@ -101,7 +101,9 @@ for (const viaBot of [false, true]) {
     await button(b, "Activity").click();
     await expect(b.getByText("is now your friend")).toBeVisible();
     await button(b, "Friends").click();
-    await b.locator("summary").click();
+    await expect(b.getByLabel("Paste the link or code")).toHaveCount(0);
+    await button(b, "Add friend").click();
+    await b.getByText("Already have an invite link?", { exact: true }).click();
     await b
       .getByLabel("Paste the link or code")
       .fill(link.replace("?startapp=", viaBot ? "?start=" : "/HabitLink?startapp="));

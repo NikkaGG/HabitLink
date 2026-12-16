@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, useRef, useMemo } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState, useRef, useMemo } from "react";
 import { ChevronDown, ChevronRight, Copy, Send, UserRoundPlus, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
 import { add, type Activity, type Habit, local } from "../lib/model";
 import type { Key } from "../lib/lang";
@@ -6,7 +6,54 @@ import { telegram } from "../lib/telegram";
 import { Avatar, Glyph, Header, type Props } from "./views";
 import { Picker, Confirm } from "./controls";
 import { Back } from "./detail";
-export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Habit; challenge: boolean }) {
+function InvitationLink({ t, enterInvite, busy }: Pick<Props, "t" | "enterInvite" | "busy">) {
+  const [link, setLink] = useState("");
+  const code = link
+    .trim()
+    .match(/^(?:https:\/\/t\.me\/[\w]+(?:\/[\w]+)?\?start(?:app)?=)?([\w-]{32})$/i)?.[1];
+  return (
+    <details className="pasteInvite inviteAccess">
+      <summary>{t("haveInvite")}</summary>
+      <input
+        value={link}
+        placeholder={t("pasteInvite")}
+        aria-label={t("pasteInvite")}
+        onChange={(e) => setLink(e.target.value)}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <button
+        className="primary"
+        type="button"
+        disabled={!code || busy}
+        onClick={() => {
+          if (code) enterInvite?.(code);
+        }}
+      >
+        {t("review")}
+      </button>
+    </details>
+  );
+}
+export function Invite({
+  s,
+  t,
+  back,
+  send,
+  busy,
+  h,
+  challenge,
+  enterInvite,
+}: Props & { h?: Habit; challenge: boolean }) {
+  const open = useRef(true);
+  useLayoutEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
+  function closeInvite() {
+    open.current = false;
+    back();
+  }
   const [finish, set] = useState(add(s.today, 13)),
     [url, link] = useState(""),
     [copied, done] = useState(false);
@@ -34,7 +81,7 @@ export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Hab
       return;
     }
     const data = (await send({ action: "invite", id: h?.id, finish: challenge ? finish : undefined }))?.link;
-    if (!data) return;
+    if (!data || !open.current) return;
     const full = new URL(data, location.origin).href;
     link(full);
     const app = telegram();
@@ -59,7 +106,7 @@ export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Hab
         type="button"
         aria-label={t("close")}
         className="cross"
-        onClick={() => go(h ? "detail" : "home")}
+        onClick={closeInvite}
       >
         <X />
       </button>
@@ -97,10 +144,11 @@ export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Hab
           </button>
         </>
       )}
+      {!h && <InvitationLink t={t} busy={busy} enterInvite={enterInvite} />}
     </section>
   );
 }
-export function Accept({ s, t, send, go, token, busy, error }: Props & { token: string; error?: Key }) {
+export function Accept({ s, t, send, back, token, busy, error }: Props & { token: string; error?: Key }) {
   const started = useRef(false);
   const [missing, set] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: one preview per invitation
@@ -130,7 +178,7 @@ export function Accept({ s, t, send, go, token, busy, error }: Props & { token: 
               {t("retry")}
             </button>
           )}
-          <Back t={t} go={go} />
+          <Back t={t} back={back} />
         </>
       ) : i ? (
         <>
@@ -162,7 +210,7 @@ export function Accept({ s, t, send, go, token, busy, error }: Props & { token: 
       ) : missing ? (
         <>
           <p>{t("linkError")}</p>
-          <Back t={t} go={go} />
+          <Back t={t} back={back} />
         </>
       ) : (
         <span className="loader" />
@@ -196,12 +244,8 @@ function useSocialRefresh(load: () => Promise<unknown>) {
     };
   }, []);
 }
-export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
+export function Friends({ s, t, go, busy, send }: Props) {
   useSocialRefresh(() => send({ action: "read" }));
-  const [link, setLink] = useState("");
-  const code = link
-    .trim()
-    .match(/^(?:https:\/\/t\.me\/[\w]+(?:\/[\w]+)?\?start(?:app)?=)?([\w-]{32})$/i)?.[1];
   return (
     <>
       <Header s={s} t={t} title={t("friends")} />
@@ -209,27 +253,6 @@ export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
         <UserRoundPlus size={21} aria-hidden />
         <span>{t("addFriend")}</span>
       </button>
-      <details className="pasteInvite">
-        <summary>{t("joinLink")}</summary>
-        <input
-          value={link}
-          placeholder={t("pasteInvite")}
-          aria-label={t("pasteInvite")}
-          onChange={(e) => setLink(e.target.value)}
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-        <button
-          className="primary"
-          type="button"
-          disabled={!code || busy}
-          onClick={() => {
-            if (code) enterInvite?.(code);
-          }}
-        >
-          {t("review")}
-        </button>
-      </details>
       {!s.friends.length && <p className="friendEmpty">{t("nobody")}</p>}
       {s.friends.map((p) => (
         <button
@@ -255,15 +278,7 @@ export function Friends({ s, t, go, enterInvite, busy, send }: Props) {
     </>
   );
 }
-export function Profile({
-  s,
-  t,
-  go,
-  send,
-  id,
-  feedCache,
-  backTo = "friends",
-}: Props & { id: string; backTo?: string }) {
+export function Profile({ s, t, back, send, id, feedCache }: Props & { id: string }) {
   const p = s.friends.find((x) => x.id === id) ?? feedCache?.find((x) => x.id === id);
   const [profile, setProfile] = useState<Props["s"]["profile"]>();
   useSocialRefresh(async () => {
@@ -272,7 +287,7 @@ export function Profile({
   });
   return (
     <section className="stack">
-      <Back t={t} go={go} to={backTo} />
+      <Back t={t} back={back} />
       {p && (
         <>
           <div className="person profilePhoto">
@@ -310,7 +325,8 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
     [more, has] = useState(feedCache?.length === 20),
     fetching = useRef(false);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [today, setToday] = useState(() => s.demo ? s.today : local(s.me.zone).day);
+  const [failed, setFailed] = useState<"initial" | "more" | null>(null);
   async function load(initial = false) {
     if (fetching.current) return;
     fetching.current = true;
@@ -318,18 +334,21 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
     const data = await send({ action: "feed", before: initial ? undefined : list.at(-1)?.seq });
     fetching.current = false;
     setLoading(false);
-    setFailed(!data?.feed);
     if (data?.feed) {
+      setFailed(null);
       has(data.feed.length === 20);
       set(initial ? data.feed : [...list, ...data.feed]);
-    } else if (initial) set([]);
+    } else {
+      setFailed(initial ? "initial" : "more");
+    }
   }
   useSocialRefresh(async () => {
+    setToday(s.demo ? s.today : local(s.me.zone).day);
     // Don't discard older pages while reading history.
-    if (list.length <= 20 || window.scrollY === 0) await load(true);
+    if (failed !== "more" && (list.length <= 20 || window.scrollY === 0)) await load(true);
   });
   const access = new Set(s.habits.filter((h) => !h.archived).map((h) => h.id));
-  const yesterday = add(s.today, -1);
+  const yesterday = add(today, -1);
   const dateFormat = new Intl.DateTimeFormat(s.me.lang, { day: "numeric", month: "short", timeZone: "UTC" });
   const dateWithYear = new Intl.DateTimeFormat(s.me.lang, {
     day: "numeric",
@@ -339,9 +358,9 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
   });
   return (
     <>
-      <Header s={s} t={t} title={t("activity")} />
+      <Header s={{ ...s, today }} t={t} title={t("activity")} />
       {failed && !loading && (
-        <button type="button" className="row" onClick={() => load(list.length === 0)}>
+        <button type="button" className="row" onClick={() => load(failed === "initial")}>
           {t("retry")}
         </button>
       )}
@@ -360,11 +379,11 @@ export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & 
         const when = local(s.me.zone, new Date(a.at));
         const head = i === 0 || local(s.me.zone, new Date(list[i - 1].at)).day !== when.day;
         const dateLabel =
-          when.day === s.today
+          when.day === today
             ? t("today")
             : when.day === yesterday
               ? t("yesterday")
-              : (when.day.slice(0, 4) === s.today.slice(0, 4) ? dateFormat : dateWithYear).format(new Date(when.day));
+              : (when.day.slice(0, 4) === today.slice(0, 4) ? dateFormat : dateWithYear).format(new Date(when.day));
         const habitId = a.habitId && access.has(a.habitId) ? a.habitId : null;
         const habitIcon =
           a.icon === 6 && a.kind === "join" ? (

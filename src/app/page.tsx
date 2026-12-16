@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useEffectEvent } from "react";
 import { Activity, LayoutGrid, Users, UserRound } from "lucide-react";
 import { translator, type Key } from "../lib/lang";
 import type { State } from "../lib/model";
@@ -9,6 +9,7 @@ import { Home, Editor, Glyph } from "./views";
 import { telegram, setup } from "../lib/telegram";
 import { watchProgress } from "../lib/live";
 import { Presentation } from "./presentation";
+import { tabs, useNavigation } from "./navigation";
 import "./presentation.css";
 import "./glass.css";
 import "./refinements.css";
@@ -25,8 +26,6 @@ async function api(body: Record<string, unknown>, token = "") {
 }
 export default function Page() {
   const [s, set] = useState<State>(),
-    [view, show] = useState("home"),
-    [id, select] = useState(""),
     [error, fail] = useState<Key>(),
     [busy, wait] = useState(false);
   const [pending, invite] = useState("");
@@ -34,14 +33,12 @@ export default function Page() {
   const marks = useRef(new Set<string>());
   const writes = useRef(Promise.resolve());
   const revision = useRef(0);
-  const navigation = useRef(0);
   const main = useRef<HTMLElement>(null);
+  const { view, id, navigation, changeRoute, returnRoute } = useNavigation(main);
   const latestRead = useRef(0);
   const feedCache = useRef<State["feed"]>(undefined);
   const prefetch = useRef<Promise<Pick<State, "feed">> | undefined>(undefined);
   const [poster, setPoster] = useState(false);
-  const [detailBack, setDetailBack] = useState("home");
-  const [profileBack, setProfileBack] = useState("friends");
   const lock = useRef(false),
     token = useRef(""),
     started = useRef(false);
@@ -57,15 +54,12 @@ export default function Page() {
     return e >= 500 ? "unavailableService" : "error";
   }
   function go(v: string, i?: string) {
-    navigation.current++;
-    if (v === "detail" && i !== undefined) setDetailBack(view === "activity" ? "activity" : "home");
-    if (v === "profile") setProfileBack(view === "activity" ? "activity" : "friends");
-    if (i !== undefined) select(i);
-    else if (["friends", "home", "activity", "settings"].includes(v)) select("");
-    show(v);
+    changeRoute(v, i);
     fail(undefined);
-    main.current?.scrollTo(0, 0);
-    window.scrollTo(0, 0);
+  }
+  function back() {
+    returnRoute();
+    fail(undefined);
   }
   async function start() {
     fail(undefined);
@@ -144,8 +138,7 @@ export default function Page() {
     feedCache.current = undefined;
     updateMarks(new Map());
     set(undefined);
-    show("home");
-    select("");
+    go("home");
     invite("");
     fail("expired");
   }
@@ -218,6 +211,8 @@ export default function Page() {
         if (data?.feed && !body.before && version === revision.current) feedCache.current = data.feed;
         return data ? { ...s, ...data } : undefined;
       }
+      // A late invite response must never trigger sharing on a different screen.
+      if (action === "invite" && navigation.current !== screen) return;
       if (
         reading &&
         (version !== revision.current || readId !== latestRead.current || screen !== navigation.current)
@@ -248,7 +243,7 @@ export default function Page() {
     } catch (e) {
       if (session !== token.current) return;
       if (e === 401) expire();
-      else if (screen === navigation.current && (!reading || version === revision.current))
+      else if (action !== "feed" && screen === navigation.current && (!reading || version === revision.current))
         fail(problem(e, action));
     } finally {
       if (!reading) {
@@ -257,31 +252,20 @@ export default function Page() {
       }
     }
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: screen-specific native navigation
+  const backFromTelegram = useEffectEvent(() => {
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    if (dialog) dialog.close();
+    else back();
+  });
   useEffect(() => {
     const app = telegram();
     if (!app?.initData || !app.isVersionAtLeast("6.1")) return;
-    const back = () => {
-      const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
-      if (dialog) {
-        dialog.close();
-        return;
-      }
-      go(
-        view === "profile"
-          ? profileBack
-          : view === "detail"
-            ? detailBack
-            : id && ["edit", "invite", "challenge"].includes(view)
-              ? "detail"
-              : "home",
-      );
-    };
+    const onBack = () => backFromTelegram();
     if (view === "home") app.BackButton.hide();
     else app.BackButton.show();
-    app.BackButton.onClick(back);
-    return () => app.BackButton.offClick(back);
-  }, [view, id, detailBack, profileBack]);
+    app.BackButton.onClick(onBack);
+    return () => app.BackButton.offClick(onBack);
+  }, [view]);
   const hasGroups = s?.habits.some((h) => h.group);
   // biome-ignore lint/correctness/useExhaustiveDependencies: preserve forms across background changes
   useEffect(() => {
@@ -336,8 +320,7 @@ export default function Page() {
                 type="button"
                 className="primary"
                 onClick={() => {
-                  show("home");
-                  select("");
+                  go("home");
                   invite("");
                   start();
                 }}
@@ -366,6 +349,7 @@ export default function Page() {
     t,
     busy,
     go,
+    back,
     send,
     marking: new Set(pendingMarks.keys()),
     feedCache: feedCache.current,
@@ -375,9 +359,8 @@ export default function Page() {
     },
   };
   const h = habits.find((x) => x.id === id);
-  const tabs = ["home", "activity", "friends", "settings"] as const;
   return (
-    <main ref={main}>
+    <main ref={main} tabIndex={-1}>
       {poster && s.demo && s.me.onboard && (
         <Presentation view={view} friends={s.friends} label={t("close")} dismiss={() => setPoster(false)} />
       )}
@@ -400,7 +383,7 @@ export default function Page() {
       ) : view === "add" || view === "edit" ? (
         <Editor {...props} h={view === "edit" ? h : undefined} />
       ) : view === "detail" && h ? (
-        <Detail {...props} h={h} backTo={detailBack} />
+        <Detail key={h.id} {...props} h={h} />
       ) : view === "settings" ? (
         <Settings {...props} />
       ) : view === "friends" ? (
@@ -408,7 +391,7 @@ export default function Page() {
       ) : view === "activity" ? (
         <Feed {...props} presentation={poster && s.demo} />
       ) : view === "profile" ? (
-        <Profile key={id} {...props} id={id} backTo={profileBack} />
+        <Profile key={id} {...props} id={id} />
       ) : view === "accept" ? (
         <Accept {...props} token={pending} error={error} />
       ) : view === "invite" || view === "challenge" ? (

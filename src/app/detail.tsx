@@ -1,14 +1,14 @@
 import { Clock, Picker, Confirm } from "./controls";
 import { useId, useState } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Minus, Trophy, Users } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Minus, Pencil, Trophy, Users } from "lucide-react";
 import { add, all, planned, rule, stats, timePattern, weekday, type Habit } from "../lib/model";
 import { calendarDayState, weekTowardGoal, type CalendarDayState } from "../lib/habitCalendar";
 import { daysOf } from "../lib/lang";
 import { Avatar, Glyph, TodayGroup, type Props } from "./views";
 import { telegram } from "../lib/telegram";
-export function Back({ t, go, to = "home" }: Pick<Props, "go" | "t"> & { to?: string }) {
+export function Back({ t, back }: Pick<Props, "back" | "t">) {
   return (
-    <button type="button" className="back" onClick={() => go(to)}>
+    <button type="button" className="back" onClick={back}>
       <ChevronLeft />
       {t("back")}
     </button>
@@ -30,7 +30,7 @@ function DayMark({ state }: { state: CalendarDayState }) {
   return null;
 }
 
-export function Detail(props: Props & { h: Habit; backTo?: string }) {
+export function Detail(props: Props & { h: Habit }) {
   const { s, t, h, go, send, busy } = props;
   const [month, change] = useState(`${s.today.slice(0, 7)}-01`);
   const calendarId = useId();
@@ -65,7 +65,7 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
   );
   return (
     <div className="stack habitDetail">
-      <Back {...props} to={props.backTo} />
+      <Back {...props} />
       <section className={`habitHero c${h.color}`}>
         <div className="habitHeadline">
           <span className="habitGlyph">
@@ -209,8 +209,9 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
         </button>
       )}
       {!h.sharedBy && !h.archived && (
-        <>
-          <button type="button" className="primary" onClick={() => go("edit")}>
+        <div className="habitActions">
+          <button type="button" className="row" onClick={() => go("edit")}>
+            <Pencil size={20} aria-hidden />
             {t("edit")}
           </button>
           {h.shared ? (
@@ -218,12 +219,12 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
             end >= s.today && (
               <>
                 <button type="button" className="row" onClick={() => go("invite")}>
-                  <Users />
+                  <Users size={20} aria-hidden />
                   {t("invite")}
                 </button>
                 {!h.joined && (
                   <button type="button" className="row" onClick={() => go("challenge")}>
-                    <Trophy />
+                    <Trophy size={20} aria-hidden />
                     {t("challenge")}
                   </button>
                 )}
@@ -232,7 +233,7 @@ export function Detail(props: Props & { h: Habit; backTo?: string }) {
           ) : (
             <p>{t("private")}</p>
           )}
-        </>
+        </div>
       )}
       {!h.sharedBy && h.archived && (
         <button type="button" className="row" onClick={() => send({ action: "archive", id: h.id }, "home")}>
@@ -379,9 +380,6 @@ export function Settings({ s, t, send, go, busy }: Props) {
           {t("unblock")} · {p.name}
         </button>
       ))}
-      <button type="button" className="row" onClick={() => send({ action: "logout" })}>
-        {t("logout")}
-      </button>
       <Confirm t={t} label={t("erase")} action={() => send({ action: "deleteAccount" })} />
     </form>
   );
