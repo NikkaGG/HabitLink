@@ -118,11 +118,6 @@ nav button[aria-current="page"] {
 .faceBadge .avatar {
   width: var(--face-size);
   height: var(--face-size);
-  background: color-mix(in srgb, var(--ink) 18%, #252525);
-}
-:where(.faceBadge, .progressMember) .avatar img:not([src^="/"]) {
-  width: 100%;
-  height: 100%;
 }
 .faceBadge + .faceBadge {
   margin-left: -4px;
@@ -586,7 +581,7 @@ form input[type="checkbox"]:checked::before {
   outline-color: var(--accent);
 }
 [data-theme="light"] .orb,
-[data-theme="light"] .art .avatar {
+[data-theme="light"] .art .avatarSticker {
   background: radial-gradient(#fff, #e1e6ee 60%, #c5cedb);
   box-shadow:
     inset 0 1px 3px white,
@@ -604,17 +599,11 @@ form input[type="checkbox"]:checked::before {
   }
 }
 
-/* Full bleed Telegram photos, including the friend's profile. */
-.person.profilePhoto .avatar:has(img) {
+.person.profilePhoto .avatar {
   width: 56px;
   height: 56px;
-  background: transparent;
-  box-shadow: none;
 }
 .profilePhoto .avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   filter: none;
 }
 body > main:not(.center):not(:has(> nav)) {

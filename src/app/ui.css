@@ -266,9 +266,18 @@ header small {
   width: 33px;
   font-size: 14px;
   color: white;
-  background: radial-gradient(#282828, #414141);
-  box-shadow: inset 0 0 0 1px #ffffff19;
   overflow: hidden;
+}
+.avatarInitial {
+  background: #383d42;
+}
+/* Transparent emoji artwork has its own scale, independent of Telegram photos. */
+.card .avatarSticker {
+  background: color-mix(in srgb, var(--ink) 18%, #252525);
+}
+.invite .avatarSticker,
+.event .avatarSticker {
+  background: #303030;
 }
 .flame {
   display: none;
@@ -428,11 +437,6 @@ header small {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, #242424, #383838 60%, #595959 78%);
-  box-shadow:
-    inset 0 1px 10px #ffffff30,
-    inset 0 0 0 1px #ffffff22,
-    0 0 55px #ffffff15;
 }
 .orb {
   width: 77%;
@@ -471,8 +475,12 @@ header .round {
   border-radius: 4px;
 }
 .avatar img {
+  display: block;
   object-fit: cover;
-  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+}
+:is(.faceBadge, .faces) .avatarSticker img {
   width: 65%;
   height: 65%;
 }
@@ -652,7 +660,13 @@ main:has(.event) header h1 {
   aspect-ratio: 1;
   right: 3%;
   top: 0;
+}
+/* Only the bundled illustrations sit in decorative bubbles. */
+.art .avatarSticker {
   background: radial-gradient(circle, #242424, #3e3e3e 50%, #575757 70%);
+  box-shadow:
+    inset 0 1px 10px #ffffff30,
+    0 0 55px #ffffff15;
 }
 .sharing .primary {
   margin: 34px auto 6px;
@@ -688,9 +702,10 @@ main:has(.event) header h1 {
   width: 42px;
   height: 42px;
   margin-top: 1px;
-  background: radial-gradient(#212121, #2d2d2d);
-  box-shadow: inset 0 0 0 1px #ffffff14;
-  opacity: 0.93;
+}
+.event .avatarSticker img {
+  width: 60%;
+  height: 60%;
 }
 .event:has(.long) {
   min-height: 102px;
@@ -735,7 +750,7 @@ button:active:enabled {
   box-shadow: inset 0 0 0 1px currentColor;
   background-color: var(--base, #424242);
 }
-.art .avatar img {
+.art .avatarSticker img {
   width: 53%;
   height: 53%;
 }
@@ -756,10 +771,6 @@ header .round:before {
 }
 .card .meter i {
   border-radius: 4.6px;
-}
-.event .avatar img {
-  width: 60%;
-  height: 60%;
 }
 .card:not(:first-child) strong {
   font-size: 15.6px;
@@ -794,7 +805,6 @@ header .round:before {
   bottom: 2.5%;
 }
 .card .faces .avatar {
-  background: color-mix(in srgb, var(--ink) 18%, #252525);
   width: 32px;
   height: 32px;
 }
@@ -852,8 +862,8 @@ header .round:before {
 .event .avatar img[src="/girl.png"] {
   filter: sepia(0.65) brightness(1.15);
 }
-.event .avatar:has(img[src="/woman.png"])::after,
-.art .avatar:has(img[src="/boy.png"])::after {
+.event .avatarSticker:has(img[src="/woman.png"])::after,
+.art .avatarSticker:has(img[src="/boy.png"])::after {
   content: "";
   grid-area: 1 / 1;
   z-index: 1;
@@ -861,8 +871,8 @@ header .round:before {
   height: 55%;
   background: url("/frames.svg") center / contain no-repeat;
 }
-.event .avatar img,
-.art .avatar img {
+.event .avatarSticker img,
+.art .avatarSticker img {
   grid-area: 1 / 1;
 }
 .event .activityHabit.c3 {

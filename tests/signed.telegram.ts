@@ -1,15 +1,23 @@
 import { test, expect, type Page } from "@playwright/test";
 import { botButtonUrl } from "../src/server/entry";
 import { createHmac, randomInt } from "node:crypto";
+import sharp from "sharp";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
-async function webview(p: Page, first_name: string, start_param = "", age = 0, viaBot = false) {
+async function webview(
+  p: Page,
+  first_name: string,
+  start_param = "",
+  age = 0,
+  viaBot = false,
+  photo_url?: string,
+) {
   const id = randomInt(1e9, 2e9);
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000) - age),
     start_param: viaBot ? "" : start_param,
-    user: JSON.stringify({ id, first_name, language_code: "en" }),
+    user: JSON.stringify({ id, first_name, language_code: "en", photo_url }),
   });
   const key = createHmac("sha256", "WebAppData").update("local-e2e").digest();
   params.set(
@@ -101,14 +109,34 @@ for (const viaBot of [false, true]) {
     await expect(b.locator("main").getByRole("alert")).toContainText("expired");
   });
 }
+async function checkPhoto(page: Page, container: string) {
+  const avatar = page.locator(`${container} .avatarPhoto`).first();
+  const image = avatar.locator("img");
+  await expect(image).toBeVisible();
+  await image.evaluate((img: HTMLImageElement) => img.decode());
+  await expect(avatar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(avatar).toHaveCSS("background-image", "none");
+  await expect(avatar).toHaveCSS("box-shadow", "none");
+  await expect(avatar).toHaveCSS("border-width", "0px");
+  await expect(image).toHaveCSS("object-fit", "cover");
+  await expect(image).toHaveCSS("filter", "none");
+  expect(await image.boundingBox()).toEqual(await avatar.boundingBox());
+}
+
 test("friends see a shared habit before check-in, then lose access when hidden", async ({
   page,
   context,
 }) => {
-  await webview(page, "Alice");
+  const photo = "https://avatars.example.test/alice.png";
+  const body = await sharp("public/woman.png").flatten({ background: "#84c8c7" }).png().toBuffer();
+  await context.route(photo, (route) => route.fulfill({ contentType: "image/png", body }));
+  await webview(page, "Alice", "", 0, false, photo);
   await button(page, "Get started").click();
+  await button(page, "Profile").click();
+  await checkPhoto(page, ".profilePhoto");
   await button(page, "Friends").click();
   await button(page, "Invite a friend").click();
+  await checkPhoto(page, ".art");
   await button(page, "Invite a friend").click();
   const link = await page.getByLabel("Copy link").inputValue();
   await button(page, "Close").click();
@@ -117,7 +145,9 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await webview(b, "Bob", new URL(link).searchParams.get("startapp") || "");
   await button(b, "Get started").click();
   await button(b, "Accept").click();
+  await checkPhoto(b, ".friendRow");
   await button(b, "Alice").click();
+  await checkPhoto(b, ".profilePhoto");
   await expect(b.getByText("No habits visible to friends")).toBeVisible();
   await button(page, "New habit").click();
   await page.getByPlaceholder("Habit name").fill("Evening walk");
@@ -137,9 +167,12 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   const ownerCheck = button(page, "Check in Evening walk");
   await expect(myCheck).toHaveAttribute("aria-pressed", "false");
   await expect(b.locator(".groupLine")).toHaveText("Together 0/2");
+  await checkPhoto(b, ".invite");
+  await checkPhoto(b, ".faceBadge");
   const bobBadge = page.locator(".faceBadge");
   const aliceBadge = b.locator(".faceBadge");
   await expect(bobBadge).toHaveAttribute("title", "Bob — Not yet");
+  await expect(bobBadge.locator(".avatarInitial")).toHaveCSS("box-shadow", "none");
   await expect(aliceBadge).toHaveAttribute("title", "Alice — Not yet");
   const firstCheck = Date.now();
   await myCheck.click();
@@ -152,6 +185,7 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await aliceBadge.click();
   const sheet = b.getByRole("dialog", { name: "Team · Evening walk" });
   await expect(sheet.locator(".progressMember").filter({ hasText: "Alice" })).toContainText("Not yet");
+  await checkPhoto(b, ".progressMember");
   await expect(sheet.locator(".progressMember").filter({ hasText: "You" })).toContainText("Done");
   await expect(ownerCheck).toHaveAttribute("aria-pressed", "false");
   await ownerCheck.click();
@@ -170,6 +204,8 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await b.screenshot({ path: "artifacts/visual/shared-home.png", animations: "disabled" });
   await b.locator(".cardMain").click();
   await expect(b.locator(".calendar .current")).toHaveAttribute("aria-pressed", "true");
+  await checkPhoto(b, ".card");
+  await checkPhoto(b, ".progressMember");
   await expect(button(b, "Edit habit")).toHaveCount(0);
   await expect(button(b, "Delete habit")).toHaveCount(0);
   await myCheck.click();
@@ -195,6 +231,10 @@ test("friends see a shared habit before check-in, then lose access when hidden",
   await button(b, "Activity").click();
   const event = b.locator(".event").filter({ hasText: "Evening walk" });
   await expect(event).toContainText("shared a habit");
+  await checkPhoto(b, ".event");
+  await b.evaluate(() => window.dispatchEvent(new Event("dark")));
+  await expect(b.locator("html")).toHaveAttribute("data-theme", "dark");
+  await checkPhoto(b, ".event");
   await b.evaluate(() => document.fonts.ready);
   for (const width of [320, 390]) {
     await b.setViewportSize({ width, height: 680 });

@@ -54,6 +54,8 @@
   top: 0;
   height: 160px;
   width: 160px;
+}
+.portraitPair .avatarSticker {
   background: radial-gradient(#2a2a2a 10%, #383838 48%, #595959 75%);
   box-shadow:
     0 0 46px #ffffff19,
@@ -66,11 +68,13 @@
   bottom: 0;
   height: 152px;
   width: 152px;
+}
+.portraitPair .avatarSticker:last-child {
   box-shadow:
     0 0 42px #ffffff2b,
     inset 0 0 2px #ffffff59;
 }
-.portraitPair img {
+.portraitPair .avatarSticker img {
   width: 57%;
   height: 57%;
 }

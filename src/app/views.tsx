@@ -80,8 +80,9 @@ export function Glyph({ n, size = 26 }: { n: number; size?: number }) {
   );
 }
 export function Avatar({ p }: { p: Person }) {
+  const kind = !p.photo ? "avatarInitial" : p.photo.startsWith("/") ? "avatarSticker" : "avatarPhoto";
   return (
-    <span className="avatar" aria-hidden>
+    <span className={`avatar ${kind}`} aria-hidden>
       {p.photo ? (
         <Image unoptimized width={80} height={80} alt="" src={p.photo} referrerPolicy="no-referrer" />
       ) : (
