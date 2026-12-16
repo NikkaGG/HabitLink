@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack -H 127.0.0.1",
     "build": "next build --webpack",
+    "postbuild": "node worker/connect-bot.mjs",
     "start": "next start",
     "lint": "biome lint src tests worker",
     "typecheck": "tsc --noEmit",

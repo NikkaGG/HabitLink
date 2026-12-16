@@ -27,6 +27,14 @@ export default function Page() {
     [error, fail] = useState<Key>(),
     [busy, wait] = useState(false);
   const [pending, invite] = useState("");
+  const [pendingMarks, updateMarks] = useState(new Map<string, { day: string; value: boolean }>());
+  const marks = useRef(new Set<string>());
+  const writes = useRef(Promise.resolve());
+  const revision = useRef(0);
+  const navigation = useRef(0);
+  const latestRead = useRef(0);
+  const feedCache = useRef<State["feed"]>(undefined);
+  const prefetch = useRef<Promise<Pick<State, "feed">> | undefined>(undefined);
   const [poster, setPoster] = useState(false);
   const lock = useRef(false),
     token = useRef(""),
@@ -43,6 +51,7 @@ export default function Page() {
     return e >= 500 ? "unavailableService" : "error";
   }
   function go(v: string, i?: string) {
+    navigation.current++;
     if (i !== undefined) select(i);
     else if (["friends", "home", "activity", "settings"].includes(v)) select("");
     show(v);
@@ -64,10 +73,12 @@ export default function Page() {
       const data = await api({
         action: "login",
         raw: telegram()?.initData,
+        entry: params.get("entry"),
         key: app?.initData ? undefined : params.get("as"),
         lang: navigator.language.slice(0, 2),
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
+      feedCache.current = undefined;
       token.current = data.token;
       set(data.state);
       if (data.state.demo) {
@@ -76,9 +87,9 @@ export default function Page() {
         if (params.get("screen") === "invite" && data.state.habits.length)
           go("invite", data.state.habits[0].id);
       }
-      // Only the server-verified start_param may select a production invitation.
+      // The server verifies signed start parameters and recipient-bound bot buttons.
       const start = data.state.demo ? params.get("startapp") : data.start;
-      if (!start && app?.initDataUnsafe?.start_param) fail("unavailable");
+      if (!start && (app?.initDataUnsafe?.start_param || params.has("entry"))) fail("unavailable");
       if (start?.startsWith("h_") && data.state.habits.some((h: { id: string }) => h.id === start.slice(2)))
         go("detail", start.slice(2));
       else if (start && /^[A-Za-z0-9_-]{32}$/.test(start)) {
@@ -101,57 +112,137 @@ export default function Page() {
   useEffect(() => {
     document.documentElement.lang = s?.me.lang || "en";
   }, [s?.me.lang]);
-  async function send(body: Record<string, unknown>, next?: string) {
-    if (!s || lock.current) return;
-    lock.current = true;
-    wait(true);
-    fail(undefined);
-    if (body.action === "mark")
-      set({
-        ...s,
-        habits: s.habits.map((h) =>
-          h.id !== body.id
-            ? h
-            : {
-                ...h,
-                logs: body.value ? [...h.logs, String(body.day)] : h.logs.filter((d) => d !== body.day),
-              },
-        ),
+  // Warm the first activity page in the background for returning users.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed to authenticated identity
+  useEffect(() => {
+    if (!s?.me.onboard || view !== "home" || feedCache.current) return;
+    const session = token.current,
+      version = revision.current;
+    const task = api({ action: "feed", compact: true }, session);
+    prefetch.current = task;
+    task
+      .then((data) => {
+        if (token.current === session && revision.current === version) feedCache.current = data.feed;
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (prefetch.current === task) prefetch.current = undefined;
       });
+  }, [s?.me.id]);
+  function expire() {
+    prefetch.current = undefined;
+    token.current = "";
+    feedCache.current = undefined;
+    updateMarks(new Map());
+    set(undefined);
+    show("home");
+    select("");
+    invite("");
+    fail("expired");
+  }
+  // A separate overlay per ID survives full snapshots returned by earlier writes.
+  async function mark(body: Record<string, unknown>) {
+    const id = String(body.id),
+      session = token.current;
+    if (lock.current || marks.current.has(id)) return;
+    marks.current.add(id);
+    revision.current++;
+    fail(undefined);
+    updateMarks((prev) => new Map(prev).set(id, { day: String(body.day), value: Boolean(body.value) }));
+    const job = writes.current.then(async () => {
+      if (!session || session !== token.current) return;
+      try {
+        const result: State = await api(body, session);
+        if (session !== token.current) return;
+        set(result);
+        try {
+          const app = telegram();
+          if (app?.isVersionAtLeast("6.1")) app.HapticFeedback?.notificationOccurred("success");
+        } catch {}
+      } catch (e) {
+        if (session === token.current) {
+          if (e === 401) expire();
+          else fail(problem(e, "mark"));
+        }
+      }
+    });
+    writes.current = job;
+    await job;
+    marks.current.delete(id);
+    updateMarks((prev) => {
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
+  }
+  async function send(body: Record<string, unknown>, next?: string): Promise<State | null | undefined> {
+    if (!s) return;
+    if (body.action === "mark") {
+      await mark(body);
+      return;
+    }
+    const session = token.current,
+      screen = navigation.current;
+    const action = String(body.action);
+    const compact = action === "feed" || action === "profile";
+    const reading = compact || action === "read";
+    if (!reading && lock.current) return;
+    if (action === "read" && (lock.current || marks.current.size)) return;
+    const version = revision.current;
+    const readId = action === "read" ? ++latestRead.current : 0;
+    if (!reading) {
+      revision.current++;
+      lock.current = true;
+      wait(true);
+      fail(undefined);
+    }
     try {
-      const data: State | null = await api(body, token.current);
-      if (data?.demo && ["accept", "decline"].includes(String(body.action))) {
+      if (!reading) await writes.current;
+      if (session !== token.current) return;
+      const pendingFeed = action === "feed" && !body.before ? prefetch.current : undefined;
+      const data = (await (pendingFeed ||
+        api(compact ? { ...body, compact: true } : body, session))) as State | null;
+      if (session !== token.current) return;
+      if (compact) {
+        if (data?.feed && !body.before && version === revision.current) feedCache.current = data.feed;
+        return data ? { ...s, ...data } : undefined;
+      }
+      if (
+        reading &&
+        (version !== revision.current || readId !== latestRead.current || screen !== navigation.current)
+      )
+        return;
+      if (data && ["accept", "decline"].includes(action)) {
         const url = new URL(location.href);
+        url.searchParams.delete("entry");
         url.searchParams.delete("startapp");
         history.replaceState(null, "", url);
       }
+      if (action === "read" && data && feedCache.current) {
+        const allowed = new Set(data.friends.map((friend) => friend.id));
+        feedCache.current = feedCache.current.filter((event) => allowed.has(event.id));
+      }
+      if (["remove", "block", "accept", "logout", "deleteAccount"].includes(action)) {
+        prefetch.current = undefined;
+        feedCache.current = undefined;
+      }
       set(data || undefined);
-      if (data && next) go(next);
+      if (data && next && screen === navigation.current) go(next);
       if (!data) {
         token.current = "";
         fail("signedOut");
       }
-      const app = telegram();
-      if (body.action === "mark" && app?.isVersionAtLeast("6.1")) {
-        // Haptics are optional and must never roll back a confirmed mark.
-        try {
-          app.HapticFeedback?.notificationOccurred("success");
-        } catch {}
-      }
       return data;
     } catch (e) {
-      if (body.action === "mark") set(s);
-      if (e === 401) {
-        token.current = "";
-        set(undefined);
-        show("home");
-        select("");
-        invite("");
-      }
-      fail(problem(e, String(body.action)));
+      if (session !== token.current) return;
+      if (e === 401) expire();
+      else if (screen === navigation.current && (!reading || version === revision.current))
+        fail(problem(e, action));
     } finally {
-      lock.current = false;
-      wait(false);
+      if (!reading) {
+        lock.current = false;
+        wait(false);
+      }
     }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: screen-specific native navigation
@@ -221,8 +312,29 @@ export default function Page() {
         )}
       </main>
     );
-  const props = { s, t, busy, go, send };
-  const h = s.habits.find((x) => x.id === id);
+  const habits = pendingMarks.size
+    ? s.habits.map((h) => {
+        const pending = pendingMarks.get(h.id);
+        if (!pending) return h;
+        const logs = h.logs.filter((d) => d !== pending.day);
+        if (pending.value) logs.push(pending.day);
+        return { ...h, logs };
+      })
+    : s.habits;
+  const props = {
+    s: { ...s, habits },
+    t,
+    busy,
+    go,
+    send,
+    marking: new Set(pendingMarks.keys()),
+    feedCache: feedCache.current,
+    enterInvite: (value: string) => {
+      invite(value);
+      go("accept");
+    },
+  };
+  const h = habits.find((x) => x.id === id);
   const tabs = ["home", "activity", "friends", "settings"] as const;
   return (
     <main>
@@ -273,7 +385,6 @@ export default function Page() {
                 type="button"
                 key={k}
                 aria-label={t(k)}
-                disabled={busy}
                 aria-current={view === k ? "page" : undefined}
                 onClick={() => go(k)}
               >

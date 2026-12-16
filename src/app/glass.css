@@ -170,7 +170,41 @@ form > .primary,
   max-height: min(49dvh, 465px);
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.options::-webkit-scrollbar,
+.sheet::-webkit-scrollbar {
+  display: none;
+}
+.sheet {
+  scrollbar-width: none;
+}
+.optionFrame {
+  position: relative;
+  min-width: 0;
+}
+.scrollHandle {
+  position: absolute;
+  top: 0;
+  right: -7px;
+  width: 18px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.scrollHandle::after {
+  content: "";
+  position: absolute;
+  inset: 1px 6px 1px 8px;
+  background: color-mix(in srgb, var(--accent) 48%, transparent);
+  border-radius: 99px;
+}
+.scrollHandle:active {
+  cursor: grabbing;
+}
+.scrollHandle:is(:hover, :active)::after {
+  background: var(--accent);
 }
 .options button {
   width: 100%;
@@ -347,4 +381,110 @@ form input[type="checkbox"]:checked::before {
   .sheet section {
     gap: 6px;
   }
+}
+
+/* Full bleed Telegram photos, including the friend's profile. */
+.person.profilePhoto .avatar:has(img) {
+  width: 56px;
+  height: 56px;
+  background: transparent;
+  box-shadow: none;
+}
+.profilePhoto .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: none;
+}
+body > main:not(.center):not(:has(> nav)) {
+  padding-bottom: calc(14px + var(--bottom));
+}
+body > main:not(.center):has(> .editor) {
+  padding-top: calc(clamp(8px, 2dvh, 18px) + var(--top));
+  padding-bottom: calc(10px + var(--bottom));
+}
+.editor {
+  gap: clamp(7px, calc(9dvh - 47px - var(--top) / 8 - var(--bottom) / 8), 16px);
+}
+.editor legend {
+  margin-bottom: 6px;
+}
+.editor :is(.line, label) {
+  min-height: 44px;
+}
+.editor :is(.picker, input:not([type="checkbox"]), .primary) {
+  min-height: 44px;
+  padding-block: 10px;
+}
+.editor :is(.icons, .colors, .week) button {
+  height: 44px;
+}
+.editor .week {
+  margin-top: 6px;
+}
+.editor p {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.editor :is(.week, .icons, .colors) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (max-height: 612px) {
+  .editor {
+    gap: 7px;
+  }
+  .editor legend {
+    margin-bottom: 4px;
+  }
+  .editor .icons {
+    row-gap: 4px;
+  }
+  .editor :is(.line, label) {
+    min-height: 40px;
+  }
+  .editor :is(.week, .icons, .colors) button {
+    height: 40px;
+  }
+}
+@media (max-height: 700px) {
+  main:has(> nav) {
+    padding-block: calc(14px + var(--top)) calc(86px + var(--bottom));
+  }
+  main:has(> nav) > form {
+    gap: 10px;
+  }
+  header {
+    margin-bottom: 14px;
+  }
+  .card {
+    min-height: 140px;
+  }
+  .grid {
+    row-gap: 10px;
+  }
+  .invite {
+    margin-top: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tick[aria-pressed="true"]::before {
+    transition: background-color 0.13s;
+  }
+}
+.pasteInvite {
+  margin-top: 10px;
+  text-align: center;
+}
+.pasteInvite summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px;
+  color: var(--accent);
+}
+.pasteInvite summary::-webkit-details-marker {
+  display: none;
+}
+.pasteInvite input {
+  margin: 0 0 10px;
 }

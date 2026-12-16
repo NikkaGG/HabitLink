@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { Fault, hash } from "../../server/auth";
 import { transaction } from "../../server/db";
-import { act, login } from "../../server/service";
+import { act, login, socialPage } from "../../server/service";
 export async function POST(req: Request) {
   try {
     const origin = req.headers.get("origin");
@@ -33,9 +33,16 @@ export async function POST(req: Request) {
       ),
     );
     if (Number(limit.hits) > (auth ? 50 : body.action === "invite" ? 12 : 180)) throw new Fault(429);
-    return NextResponse.json(auth ? await login(body) : await act(token, body), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return NextResponse.json(
+      auth
+        ? await login(body)
+        : body.compact === true
+          ? await socialPage(token, body)
+          : await act(token, body),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   } catch (e) {
     const status =
       e instanceof Fault ? e.status : e instanceof ZodError || e instanceof SyntaxError ? 400 : 500;

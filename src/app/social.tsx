@@ -170,20 +170,17 @@ export function Accept({ s, t, send, go, token, busy, error }: Props & { token: 
     </section>
   );
 }
-export function Friends({ s, t, go, send, busy }: Props) {
+export function Friends({ s, t, go, enterInvite, busy }: Props) {
+  const [link, setLink] = useState("");
+  const code = link
+    .trim()
+    .match(/^(?:https:\/\/t\.me\/[\w]+(?:\/[\w]+)?\?start(?:app)?=)?([\w-]{32})$/i)?.[1];
   return (
     <>
       <Header s={s} t={t} title={t("friends")} />
       {!s.friends.length && <p>{t("nobody")}</p>}
       {s.friends.map((p) => (
-        <button
-          className="person"
-          type="button"
-          key={p.id}
-          onClick={async () => {
-            if (await send({ action: "profile", id: p.id })) go("profile", p.id);
-          }}
-        >
+        <button className="person" type="button" key={p.id} onClick={() => go("profile", p.id)}>
           <Avatar p={p} />
           {p.name}
         </button>
@@ -191,22 +188,54 @@ export function Friends({ s, t, go, send, busy }: Props) {
       <button type="button" className="invite" disabled={busy} onClick={() => go("invite", "")}>
         {t("invite")}
       </button>
+      <details className="pasteInvite">
+        <summary>{t("joinLink")}</summary>
+        <input
+          value={link}
+          placeholder={t("pasteInvite")}
+          aria-label={t("pasteInvite")}
+          onChange={(e) => setLink(e.target.value)}
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <button
+          className="primary"
+          type="button"
+          disabled={!code || busy}
+          onClick={() => {
+            if (code) enterInvite?.(code);
+          }}
+        >
+          {t("review")}
+        </button>
+      </details>
     </>
   );
 }
-export function Profile({ s, t, go, send, id }: Props & { id: string }) {
-  const p = s.friends.find((x) => x.id === id);
+export function Profile({ s, t, go, send, id, feedCache }: Props & { id: string }) {
+  const p = s.friends.find((x) => x.id === id) ?? feedCache?.find((x) => x.id === id);
+  const [profile, setProfile] = useState<Props["s"]["profile"]>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the selected friend changes
+  useEffect(() => {
+    let active = true;
+    send({ action: "profile", id }).then((result) => {
+      if (active) setProfile(result?.profile);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
   return (
     <section className="stack">
       <Back t={t} go={go} to="friends" />
       {p && (
         <>
-          <div className="person">
+          <div className="person profilePhoto">
             <Avatar p={p} />
             <h2>{p.name}</h2>
           </div>
-          {!s.profile?.length && <p>{t("noShared")}</p>}
-          {s.profile?.map((h) => (
+          {profile && !profile.length && <p>{t("noShared")}</p>}
+          {profile?.map((h) => (
             <div key={h.id} className="person">
               <Glyph n={h.icon} />
               {h.name}
@@ -223,41 +252,45 @@ export function Profile({ s, t, go, send, id }: Props & { id: string }) {
     </section>
   );
 }
-export function Feed({ s, t, send, go, busy, presentation }: Props & { presentation: boolean }) {
-  const [list, set] = useState<Activity[]>([]),
-    [more, has] = useState(true),
+export function Feed({ s, t, send, go, busy, presentation, feedCache }: Props & { presentation: boolean }) {
+  const [list, set] = useState<Activity[]>(feedCache || []),
+    [more, has] = useState(feedCache?.length === 20),
     started = useRef(false);
-  async function load() {
-    const data = await send({ action: "feed", before: list.at(-1)?.seq });
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  async function load(initial = false) {
+    setLoading(true);
+    const data = await send({ action: "feed", before: initial ? undefined : list.at(-1)?.seq });
+    setLoading(false);
+    setFailed(!data?.feed);
     if (data?.feed) {
       has(data.feed.length === 20);
-      set([...list, ...data.feed]);
+      set(initial ? data.feed : [...list, ...data.feed]);
     }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: initial page
   useEffect(() => {
     if (!started.current) {
       started.current = true;
-      load();
+      load(true);
     }
   }, []);
   return (
     <>
       <Header s={s} t={t} title={t("activity")} />
-      {!list.length && !busy && !more && <p>{t("none")}</p>}
+      {failed && !loading && (
+        <button type="button" className="row" onClick={() => load(list.length === 0)}>
+          {t("retry")}
+        </button>
+      )}
+      {!failed && !list.length && !loading && !busy && !more && <p>{t("none")}</p>}
       {list.map((a, i) => {
         const when = local(s.me.zone, new Date(a.at));
         const head = i === 0 || local(s.me.zone, new Date(list[i - 1].at)).day !== when.day;
         return (
           <div key={a.seq}>
             {head && <small className="date">{when.day === s.today ? t("today") : when.day}</small>}
-            <button
-              type="button"
-              className="person event"
-              onClick={async () => {
-                if (await send({ action: "profile", id: a.id })) go("profile", a.id);
-              }}
-            >
+            <button type="button" className="person event" onClick={() => go("profile", a.id)}>
               <Avatar p={a} />
               <span>
                 <strong>{a.name}</strong>
@@ -284,8 +317,8 @@ export function Feed({ s, t, send, go, busy, presentation }: Props & { presentat
           </div>
         );
       })}
-      {more && (
-        <button type="button" disabled={busy} className="row" onClick={load}>
+      {more && !failed && (
+        <button type="button" disabled={busy || loading} className="row" onClick={() => load()}>
           {t("more")}
         </button>
       )}

@@ -4,6 +4,7 @@ import { demo, transaction, type Query } from "./db";
 import { Fault, hash, random, verify } from "./auth";
 import { draft, habits, mark, owned, people, save, time, zone, leave } from "./habits";
 import { social } from "./social";
+import { openEntry } from "./entry";
 import { seed } from "./fixtures";
 const id = z.uuid();
 const date = z.iso.date();
@@ -49,7 +50,24 @@ export async function login(input: Record<string, unknown>) {
     const token = random();
     await q("delete from session where expires<=now()");
     await q("insert into session values($1,$2,now()+interval '24 hours')", [hash(token), me.id]);
-    return { token, start: user.start, state: await state(q, me) };
+    return {
+      token,
+      start:
+        user.start || (!demo() ? openEntry(input.entry, user.telegram, process.env.BOT_TOKEN || "") : null),
+      state: await state(q, me),
+    };
+  });
+}
+// Feed and profile reads must not lock the user or rebuild all habits and badges.
+export async function socialPage(token: string, input: Record<string, unknown>) {
+  if (input.action !== "feed" && input.action !== "profile") throw new Fault(400);
+  return transaction(async (q) => {
+    const [me] = await q<Me>(
+      `select ${columns} from person join session on uid=id where token=$1 and expires>now()`,
+      [hash(token)],
+    );
+    if (!me) throw new Fault(401);
+    return social(q, me, todayFor(me), input);
   });
 }
 export async function act(token: string, input: Record<string, unknown>) {

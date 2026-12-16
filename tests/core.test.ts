@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createHmac, randomUUID } from "node:crypto";
 import { act, login } from "../src/server/service";
 import { close, transaction } from "../src/server/db";
+import { POST as webhook } from "../src/app/api/bot/route";
 import { verify } from "../src/server/auth";
 import { all, local, add, stats, planned, monday } from "../src/lib/model";
 import { quiet, tick } from "../worker/reminders";
@@ -47,7 +48,7 @@ it("signed Telegram session and expiry", async () => {
     vi.stubEnv("BOT_TOKEN", "");
   }
 }, 20000);
-it("signed Main Mini App invitation, profile update, single use and session expiry", async () => {
+it("signed bot handoff invitation, profile update, single use and session expiry", async () => {
   vi.stubEnv("BOT_TOKEN", "secret");
   vi.stubEnv("BOT_USERNAME", " @habitlink_robot ");
   vi.stubEnv("APP_SHORT_NAME", "HabitLink");
@@ -60,10 +61,38 @@ it("signed Main Mini App invitation, profile update, single use and session expi
     const next = await as(311, "Alice");
     expect(next.state.me).toMatchObject({ id: a.state.me.id, name: "Alice", onboard: true });
     const url = (await act(next.token, { action: "invite" }))?.link || "";
-    expect(url).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
-    const token = new URL(url).searchParams.get("startapp") || "";
+    expect(url).toMatch(/^https:\/\/t\.me\/habitlink_robot\?start=[a-zA-Z0-9_-]{32}$/);
+    const token = new URL(url).searchParams.get("start") || "";
     await expect(act(a.token, { action: "preview", token })).rejects.toMatchObject({ status: 422 });
-    const b = await as(312, "Bob", token);
+    vi.stubEnv("APP_URL", "https://example.test");
+    vi.stubEnv("WEBHOOK_SECRET", "test-hook");
+    const mock = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", mock);
+    const incoming = () =>
+      new Request("https://example.test/api/bot", {
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": "test-hook" },
+        body: JSON.stringify({
+          update_id: 212,
+          message: {
+            date: Math.floor(Date.now() / 1000),
+            from: { id: 312 },
+            chat: { type: "private", id: 312 },
+            text: `/start ${token}`,
+          },
+        }),
+      });
+    expect((await webhook(incoming())).status).toBe(200);
+    await webhook(incoming());
+    expect(mock).toHaveBeenCalledTimes(1);
+    const message = JSON.parse(String(mock.mock.calls[0][1]?.body));
+    const entry = new URL(message.reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get("entry");
+    expect(entry).toHaveLength(80);
+    const handoff = (id: number, payload: string | null) =>
+      login({ raw: sign(now, id, "Bob", ""), zone: "UTC", entry: payload });
+    expect((await handoff(313, entry)).start).toBeNull();
+    expect((await handoff(312, entry?.slice(1) || "")).start).toBeNull();
+    const b = await handoff(312, entry);
     expect(b.start).toBe(token);
     expect((await act(b.token, { action: "preview", token: b.start }))?.invitation?.name).toBe("Alice");
     const accepted = await act(b.token, { action: "accept", token: b.start });
@@ -80,6 +109,9 @@ it("signed Main Mini App invitation, profile update, single use and session expi
     await expect(login({ zone: "UTC" })).rejects.toMatchObject({ status: 401 });
   } finally {
     vi.stubEnv("BOT_TOKEN", "");
+    vi.unstubAllGlobals();
+    vi.stubEnv("WEBHOOK_SECRET", "");
+    vi.stubEnv("APP_URL", "");
     vi.stubEnv("BOT_USERNAME", "");
     vi.stubEnv("APP_SHORT_NAME", "");
   }

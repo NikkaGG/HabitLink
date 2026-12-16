@@ -8,8 +8,9 @@ export function link(start: string) {
   if (demo()) return `/?startapp=${start}`;
   const bot = process.env.BOT_USERNAME?.trim().replace(/^@/, "");
   if (!bot || !/^[a-zA-Z0-9_]{5,32}$/.test(bot)) throw new Fault(503);
-  // Main Mini App links don't use the separately registered Direct Link name.
-  return `https://t.me/${bot}?startapp=${encodeURIComponent(start)}`;
+  // The bot handles invites even when a client rejects Main Mini App links.
+  const route = start.length === 32 ? "start" : "startapp";
+  return `https://t.me/${bot}?${route}=${encodeURIComponent(start)}`;
 }
 const uid = z.uuid();
 export async function social(

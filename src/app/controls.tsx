@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { T } from "../lib/lang";
 
@@ -18,29 +18,82 @@ function Options({
   select: (value: string) => void;
   label: string;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLDivElement>(null);
+  const offset = useRef(0);
+  const measure = useCallback(() => {
+    const el = list.current,
+      bar = thumb.current;
+    if (!el || !bar) return;
+    const height = el.clientHeight;
+    const range = el.scrollHeight - height;
+    bar.hidden = range <= 1;
+    if (range <= 1) return;
+    const len = Math.max(28, (height * height) / el.scrollHeight);
+    bar.style.height = `${len}px`;
+    bar.style.transform = `translateY(${Math.max(0, Math.min(1, el.scrollTop / range)) * (height - len)}px)`;
+  }, []);
+  useLayoutEffect(() => {
+    if (!items.length) return;
+    const el = list.current;
+    if (!el) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [measure, items.length]);
   return (
-    <div
-      role="listbox"
-      aria-label={label}
-      className="options"
-      onKeyDown={(e) => {
-        const current = e.target as HTMLElement;
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          (
-            (e.key === "ArrowDown"
-              ? current.nextElementSibling
-              : current.previousElementSibling) as HTMLElement | null
-          )?.focus();
-        }
-      }}
-    >
-      {items.map(([id, title]) => (
-        <button key={id} type="button" role="option" aria-selected={value === id} onClick={() => select(id)}>
-          {title}
-          {value === id && <Check size={18} />}
-        </button>
-      ))}
+    <div className="optionFrame">
+      <div
+        ref={list}
+        onScroll={measure}
+        role="listbox"
+        aria-label={label}
+        className="options"
+        onKeyDown={(e) => {
+          const current = e.target as HTMLElement;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            (
+              (e.key === "ArrowDown"
+                ? current.nextElementSibling
+                : current.previousElementSibling) as HTMLElement | null
+            )?.focus();
+          }
+        }}
+      >
+        {items.map(([id, title]) => (
+          <button
+            key={id}
+            type="button"
+            role="option"
+            aria-selected={value === id}
+            onClick={() => select(id)}
+          >
+            {title}
+            {value === id && <Check size={18} />}
+          </button>
+        ))}
+      </div>
+      <div
+        ref={thumb}
+        className="scrollHandle"
+        aria-hidden="true"
+        onPointerDown={(e) => {
+          offset.current = e.clientY - e.currentTarget.getBoundingClientRect().top;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const el = list.current;
+          if (!el || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const distance = el.clientHeight - e.currentTarget.offsetHeight;
+          if (distance > 0)
+            el.scrollTop =
+              ((e.clientY - el.getBoundingClientRect().top - offset.current) *
+                (el.scrollHeight - el.clientHeight)) /
+              distance;
+        }}
+      />
     </div>
   );
 }

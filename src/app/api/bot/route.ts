@@ -1,3 +1,4 @@
+import { botButtonUrl } from "../../../server/entry";
 import { authorized, sendMessage } from "../../../server/bot";
 import { transaction } from "../../../server/db";
 export async function POST(req: Request) {
@@ -7,8 +8,15 @@ export async function POST(req: Request) {
   try {
     const { message: m, update_id: id } = await req.json();
     if (m?.chat?.type === "private" && /^\/start(?:@\w+)?(?: |$)/.test(m.text) && Number.isSafeInteger(id)) {
+      if (
+        !m.from ||
+        m.chat.id !== m.from.id ||
+        !Number.isSafeInteger(m.date) ||
+        Date.now() / 1000 - m.date > 600
+      )
+        return new Response(null);
       const ru = m.from.language_code === "ru";
-      const name = process.env.NEXT_PUBLIC_NAME || "Tandem";
+      const name = process.env.NEXT_PUBLIC_NAME || "HabitLink";
       await transaction(async (q) => {
         const row = await q(
           "insert into throttle values($1,1,now()+interval '1 day') on conflict do nothing returning hits",
@@ -19,7 +27,7 @@ export async function POST(req: Request) {
           String(m.chat.id),
           name + (ru ? " · Развивайте привычки вместе" : " · Build habits together"),
           ru ? "Открыть" : "Open",
-          process.env.APP_URL || "",
+          botButtonUrl(m.text, String(m.chat.id), process.env.APP_URL || "", process.env.BOT_TOKEN || ""),
           true,
         );
         if (!result.ok && result.error_code !== 403) throw Error("Retry");

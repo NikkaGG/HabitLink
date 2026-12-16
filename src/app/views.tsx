@@ -91,6 +91,9 @@ export type Props = {
   go: (view: string, id?: string) => void;
   send: (body: Record<string, unknown>, next?: string) => Promise<State | null | undefined>;
   busy: boolean;
+  marking?: ReadonlySet<string>;
+  feedCache?: State["feed"];
+  enterInvite?: (token: string) => void;
 };
 export function Header({ s, t, title, plus }: { s: State; t: T; title: string; plus?: () => void }) {
   return (
@@ -116,10 +119,11 @@ export function Card({
   h,
   open,
   mark,
+  marking,
   s,
   t,
   busy,
-}: { h: Habit; open?: () => void; mark?: () => void } & Pick<Props, "s" | "t" | "busy">) {
+}: { h: Habit; open?: () => void; mark?: () => void } & Pick<Props, "s" | "t" | "busy" | "marking">) {
   const r = rule(h, s.today),
     ok = h.logs.includes(s.today),
     count = h.logs.filter((x) => x >= add(s.today, -6) && x <= s.today).length;
@@ -148,7 +152,7 @@ export function Card({
         type="button"
         className="tick"
         aria-label={`${t("check")} ${h.name}`}
-        disabled={busy || !mark || !planned(h, s.today)}
+        disabled={busy || marking?.has(h.id) || !mark || !planned(h, s.today)}
         aria-pressed={ok}
         onClick={mark}
       >
@@ -206,6 +210,7 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
     [time, setTime] = useState(h?.reminder || "");
   return (
     <form
+      className="editor"
       onSubmit={(e) => {
         e.preventDefault();
         send(

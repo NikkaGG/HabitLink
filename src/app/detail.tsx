@@ -86,7 +86,7 @@ export function Detail(props: Props & { h: Habit }) {
               className={day === s.today ? "current" : ""}
               aria-label={day}
               aria-pressed={h.logs.includes(day)}
-              disabled={busy || h.archived || day > s.today || !planned(h, day)}
+              disabled={busy || props.marking?.has(h.id) || h.archived || day > s.today || !planned(h, day)}
               onClick={() => send({ action: "mark", id: h.id, day, value: !h.logs.includes(day) })}
             >
               {+day.slice(-2)}
@@ -179,7 +179,7 @@ export function Settings({ s, t, send, go, busy }: Props) {
         send({ ...m, action: "settings" }, "home");
       }}
     >
-      <div className="person">
+      <div className="person profilePhoto">
         <Avatar p={m} />
         <h2>{m.name}</h2>
         {s.demo && <small>{t("demo")}</small>}

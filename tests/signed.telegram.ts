@@ -1,13 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
+import { botButtonUrl } from "../src/server/entry";
 import { createHmac, randomInt } from "node:crypto";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
-async function webview(p: Page, first_name: string, start_param = "", age = 0) {
+async function webview(p: Page, first_name: string, start_param = "", age = 0, viaBot = false) {
+  const id = randomInt(1e9, 2e9);
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000) - age),
-    start_param,
-    user: JSON.stringify({ id: randomInt(1e9, 2e9), first_name, language_code: "en" }),
+    start_param: viaBot ? "" : start_param,
+    user: JSON.stringify({ id, first_name, language_code: "en" }),
   });
   const key = createHmac("sha256", "WebAppData").update("local-e2e").digest();
   params.set(
@@ -46,11 +48,14 @@ async function webview(p: Page, first_name: string, start_param = "", age = 0) {
         window.dispatchEvent(new Event("themeChanged"));
       });
     },
-    { initData: params.toString(), start_param },
+    { initData: params.toString(), start_param: viaBot ? "" : start_param },
   );
-  await p.goto("/?startapp=bogus&as=preview");
+  const route = viaBot
+    ? new URL(botButtonUrl(`/start ${start_param}`, String(id), "https://example.test", "local-e2e")).search
+    : "?startapp=bogus&as=preview";
+  await p.goto(`/${route}`);
 }
-test("Main Mini App signed A to B through onboarding, retry, feed and both friend lists", async ({
+test("Bot button signed A to B through onboarding, retry, feed and both friend lists", async ({
   page,
   context,
 }) => {
@@ -60,14 +65,14 @@ test("Main Mini App signed A to B through onboarding, retry, feed and both frien
   await button(page, "Invite a friend").click();
   await button(page, "Invite a friend").click();
   const link = await page.getByLabel("Copy link").inputValue();
-  expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
+  expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?start=[a-zA-Z0-9_-]{32}$/);
   expect(await page.locator("html").getAttribute("data-share")).toBe(
     `https://t.me/share/url?url=${encodeURIComponent(link)}`,
   );
   await button(page, "Close").click();
   const b = await context.newPage();
-  const param = new URL(link).searchParams.get("startapp") || "";
-  await webview(b, "Bob", param);
+  const param = new URL(link).searchParams.get("start") || "";
+  await webview(b, "Bob", param, 0, true);
   let failed = false;
   await b.route("**/api", (route) => {
     if (!failed && route.request().postDataJSON().action === "preview") {
@@ -86,7 +91,10 @@ test("Main Mini App signed A to B through onboarding, retry, feed and both frien
   await expect(button(page, "Bob")).toBeVisible();
   await button(b, "Activity").click();
   await expect(b.getByText("is now your friend")).toBeVisible();
-  await b.reload();
+  await button(b, "Friends").click();
+  await b.locator("summary").click();
+  await b.getByLabel("Paste the link or code").fill(link.replace("?start=", "/HabitLink?startapp="));
+  await button(b, "Review invitation").click();
   await expect(b.locator("main").getByRole("alert")).toContainText("expired");
 });
 test("expired Telegram launch", async ({ page }) => {
