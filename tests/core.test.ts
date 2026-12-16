@@ -14,11 +14,11 @@ afterAll(async () => {
   await close();
   vi.unstubAllEnvs();
 });
-function sign(at: number) {
+function sign(at: number, id = 45000000000001, first_name = "Test", start = "xyz") {
   const p = new URLSearchParams({
     auth_date: String(at),
-    start_param: "xyz",
-    user: JSON.stringify({ id: 45000000000001, first_name: "Test" }),
+    start_param: start,
+    user: JSON.stringify({ id, first_name }),
   });
   const key = createHmac("sha256", "WebAppData").update("secret").digest();
   const check = Array.from(p, ([k, v]) => `${k}=${v}`).join("\n");
@@ -47,6 +47,43 @@ it("signed Telegram session and expiry", async () => {
     vi.stubEnv("BOT_TOKEN", "");
   }
 }, 20000);
+it("signed Main Mini App invitation, profile update, single use and session expiry", async () => {
+  vi.stubEnv("BOT_TOKEN", "secret");
+  vi.stubEnv("BOT_USERNAME", " @habitlink_robot ");
+  vi.stubEnv("APP_SHORT_NAME", "HabitLink");
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const as = (id: number, name: string, start = "") =>
+      login({ zone: "UTC", raw: sign(now, id, name, start) });
+    const a = await as(311, "Before");
+    await act(a.token, { action: "welcome" });
+    const next = await as(311, "Alice");
+    expect(next.state.me).toMatchObject({ id: a.state.me.id, name: "Alice", onboard: true });
+    const url = (await act(next.token, { action: "invite" }))?.link || "";
+    expect(url).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
+    const token = new URL(url).searchParams.get("startapp") || "";
+    await expect(act(a.token, { action: "preview", token })).rejects.toMatchObject({ status: 422 });
+    const b = await as(312, "Bob", token);
+    expect(b.start).toBe(token);
+    expect((await act(b.token, { action: "preview", token: b.start }))?.invitation?.name).toBe("Alice");
+    const accepted = await act(b.token, { action: "accept", token: b.start });
+    expect(accepted?.friends.map((f) => f.name)).toEqual(["Alice"]);
+    expect((await act(a.token, { action: "read" }))?.friends.map((f) => f.name)).toEqual(["Bob"]);
+    await expect(act(b.token, { action: "accept", token })).rejects.toMatchObject({ status: 404 });
+    await transaction((q) =>
+      q("update session set expires=now()-interval '1 second' where uid=$1", [b.state.me.id]),
+    );
+    await expect(act(b.token, { action: "read" })).rejects.toMatchObject({ status: 401 });
+    await expect(
+      login({ zone: "UTC", raw: sign(now, 312, "Bob", token).replace(token, "forged") }),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(login({ zone: "UTC" })).rejects.toMatchObject({ status: 401 });
+  } finally {
+    vi.stubEnv("BOT_TOKEN", "");
+    vi.stubEnv("BOT_USERNAME", "");
+    vi.stubEnv("APP_SHORT_NAME", "");
+  }
+});
 it("IANA dates, DST, ISO week and history", () => {
   expect(local("America/New_York", new Date("2024-03-10T07:01Z"))).toEqual({
     day: "2024-03-10",

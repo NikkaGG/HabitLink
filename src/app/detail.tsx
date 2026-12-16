@@ -1,3 +1,4 @@
+import { Clock, Picker, Confirm } from "./controls";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Trophy, Users } from "lucide-react";
 import { add, all, planned, rule, stats, weekday, type Habit } from "../lib/model";
@@ -107,13 +108,12 @@ export function Detail(props: Props & { h: Habit }) {
               </span>
             </div>
           ))}
-          <button
-            type="button"
-            className="row"
-            onClick={() => confirm(t("confirm")) && send({ action: "leave", id: h.id })}
-          >
-            {t(h.guest ? "leave" : "end")}
-          </button>
+          <Confirm
+            t={t}
+            danger={false}
+            label={t(h.guest ? "leave" : "end")}
+            action={() => send({ action: "leave", id: h.id })}
+          />
         </>
       )}
       {!h.archived && (
@@ -142,29 +142,26 @@ export function Detail(props: Props & { h: Habit }) {
           )}
         </>
       )}
-      <button
-        type="button"
-        className="row"
-        onClick={() => {
-          if (!h.joined || confirm(t("confirm"))) send({ action: "archive", id: h.id }, "home");
-        }}
-      >
-        {t(h.archived ? "restore" : "archive")}
-      </button>
-      <button
-        type="button"
-        className="row danger"
-        onClick={() => confirm(t("confirm")) && send({ action: "delete", id: h.id }, "home")}
-      >
-        {t("del")}
-      </button>
+      {h.joined ? (
+        <Confirm
+          t={t}
+          danger={false}
+          label={t("archive")}
+          action={() => send({ action: "archive", id: h.id }, "home")}
+        />
+      ) : (
+        <button type="button" className="row" onClick={() => send({ action: "archive", id: h.id }, "home")}>
+          {t(h.archived ? "restore" : "archive")}
+        </button>
+      )}
+      <Confirm t={t} label={t("del")} action={() => send({ action: "delete", id: h.id }, "home")} />
     </div>
   );
 }
 export function Settings({ s, t, send, go, busy }: Props) {
   const [m, set] = useState(s.me),
     [denied, warn] = useState(false);
-  const zones = Array.from(new Set([m.zone, "UTC", ...Intl.supportedValuesOf("timeZone")]));
+  const zones = Array.from(new Set([m.zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") || [])]));
   const toggle = () => {
     const app = telegram();
     const update = (notify: boolean) => {
@@ -187,21 +184,29 @@ export function Settings({ s, t, send, go, busy }: Props) {
         <h2>{m.name}</h2>
         {s.demo && <small>{t("demo")}</small>}
       </div>
-      <label>
+      <div className="line">
         {t("language")}
-        <select value={m.lang} onChange={(e) => set({ ...m, lang: e.target.value as "ru" | "en" })}>
-          <option value="en">English</option>
-          <option value="ru">Русский</option>
-        </select>
-      </label>
-      <label>
+        <Picker
+          t={t}
+          label={t("language")}
+          value={m.lang}
+          items={[
+            ["en", "English"],
+            ["ru", "Русский"],
+          ]}
+          onChange={(v) => set({ ...m, lang: v === "ru" ? "ru" : "en" })}
+        />
+      </div>
+      <div className="line">
         {t("zone")}
-        <select value={m.zone} onChange={(e) => set({ ...m, zone: e.target.value })}>
-          {zones.map((z) => (
-            <option key={z}>{z}</option>
-          ))}
-        </select>
-      </label>
+        <Picker
+          t={t}
+          label={t("zone")}
+          value={m.zone}
+          items={zones.map((z) => [z, z.replaceAll("_", " ")])}
+          onChange={(zone) => set({ ...m, zone })}
+        />
+      </div>
       <label>
         {t("allow")}
         <input type="checkbox" checked={m.notify} onChange={toggle} />
@@ -210,24 +215,24 @@ export function Settings({ s, t, send, go, busy }: Props) {
       {m.notify && (
         <>
           <small>{t("quiet")}</small>
-          <label>
+          <div className="line">
             {t("from")}
-            <input
-              type="time"
+            <Clock
+              t={t}
+              label={t("from")}
               value={m.quietstart}
-              required
-              onChange={(e) => set({ ...m, quietstart: e.target.value })}
+              onChange={(quietstart) => set({ ...m, quietstart })}
             />
-          </label>
-          <label>
+          </div>
+          <div className="line">
             {t("until")}
-            <input
-              type="time"
+            <Clock
+              t={t}
+              label={t("until")}
               value={m.quietend}
-              required
-              onChange={(e) => set({ ...m, quietend: e.target.value })}
+              onChange={(quietend) => set({ ...m, quietend })}
             />
-          </label>
+          </div>
         </>
       )}
       <button type="submit" className="primary" disabled={busy}>
@@ -263,13 +268,7 @@ export function Settings({ s, t, send, go, busy }: Props) {
       <button type="button" className="row" onClick={() => send({ action: "logout" })}>
         {t("logout")}
       </button>
-      <button
-        type="button"
-        className="row danger"
-        onClick={() => confirm(`${t("erase")}? ${t("confirm")}`) && send({ action: "deleteAccount" })}
-      >
-        {t("erase")}
-      </button>
+      <Confirm t={t} label={t("erase")} action={() => send({ action: "deleteAccount" })} />
     </form>
   );
 }

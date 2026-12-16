@@ -1,6 +1,22 @@
 import { extra } from "./socialWords";
 export const words = {
   ...extra,
+  openTelegram: ["Open this app from Telegram.", "Откройте приложение в Telegram."],
+  retryLater: ["Too many requests. Wait a minute.", "Слишком много запросов. Подождите минуту."],
+  ownLink: ["This is your invitation. Share it with a friend.", "Это ваше приглашение. Отправьте его другу."],
+  existing: ["Already connected. Check your friends or team.", "Вы уже друзья или участники одной команды."],
+  unavailable: [
+    "This link has expired, was used or was revoked.",
+    "Срок приглашения истёк, его уже использовали или отозвали.",
+  ],
+  signedOut: ["You’re signed out.", "Вы вышли из аккаунта."],
+  unavailableService: ["Service unavailable. Please retry.", "Сервис недоступен. Попробуйте ещё раз."],
+  search: ["Search", "Поиск"],
+  hours: ["Hours", "Часы"],
+  minutes: ["Minutes", "Минуты"],
+  newInvite: ["Create another link", "Создать ещё ссылку"],
+  clear: ["Clear", "Сбросить"],
+  emptySearch: ["No matches", "Ничего не найдено"],
   home: ["My habits", "Мои привычки"],
   add: ["New habit", "Новая привычка"],
   invite: ["Invite a friend", "Пригласить друга"],

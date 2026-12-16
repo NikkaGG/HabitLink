@@ -16,6 +16,7 @@ import {
   Heart,
   X,
 } from "lucide-react";
+import { Clock, Picker } from "./controls";
 import Image from "next/image";
 import { useState } from "react";
 import { all, add, rule, planned, stats, type Person, type Habit, type State } from "../lib/model";
@@ -277,26 +278,29 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
       </fieldset>
       <fieldset disabled={!!h?.finish}>
         <legend>{t("schedule")}</legend>
-        <select
-          aria-label={t("schedule")}
+        <Picker
+          t={t}
+          label={t("schedule")}
           value={goal ? "goal" : days.length === 7 ? "daily" : "days"}
-          onChange={(e) => {
-            setGoal(e.target.value === "goal" ? 3 : 0);
-            setDays(e.target.value === "days" ? all.slice(0, 5) : all);
+          items={[
+            ["daily", t("daily")],
+            ["days", t("days")],
+            ["goal", t("target")],
+          ]}
+          onChange={(v) => {
+            if ((v === "days" && days.length !== 7 && !goal) || (v === "goal" && goal)) return;
+            setGoal(v === "goal" ? 3 : 0);
+            setDays(v === "days" ? all.slice(0, 5) : all);
           }}
-        >
-          <option value="daily">{t("daily")}</option>
-          <option value="days">{t("days")}</option>
-          <option value="goal">{t("target")}</option>
-        </select>
+        />
         {goal ? (
-          <select aria-label={t("target")} value={goal} onChange={(e) => setGoal(+e.target.value)}>
-            {all.map((i) => (
-              <option value={i + 1} key={i}>
-                {i + 1} {t("weekly")}
-              </option>
-            ))}
-          </select>
+          <Picker
+            t={t}
+            label={t("target")}
+            value={String(goal)}
+            items={all.map((i) => [String(i + 1), `${i + 1} ${t("weekly")}`])}
+            onChange={(v) => setGoal(Number(v))}
+          />
         ) : (
           <div className="week">
             {daysOf(s.me.lang === "ru").map((d, i) => (
@@ -317,10 +321,10 @@ export function Editor({ h, s, t, send, go, busy }: Props & { h?: Habit }) {
         {t("share")}
         <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
       </label>
-      <label>
+      <div className="line">
         {t("remind")}
-        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-      </label>
+        <Clock t={t} label={t("remind")} optional value={time} onChange={setTime} />
+      </div>
       {time && !s.me.notify && <p>{t("enable")}</p>}
       <button className="primary" type="submit" disabled={busy || !name.trim() || !days.length}>
         {t("save")}

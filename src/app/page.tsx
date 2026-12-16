@@ -9,9 +9,11 @@ import { Home, Editor, Glyph } from "./views";
 import { telegram, setup } from "../lib/telegram";
 import { Presentation } from "./presentation";
 import "./presentation.css";
+import "./glass.css";
 async function api(body: Record<string, unknown>, token = "") {
   const res = await fetch("/api", {
     method: "POST",
+    signal: AbortSignal.timeout(20000),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   });
@@ -29,15 +31,32 @@ export default function Page() {
   const lock = useRef(false),
     token = useRef(""),
     started = useRef(false);
-  const t = translator(s?.me.lang === "ru");
+  const [ru, setRu] = useState(false);
+  const t = translator(s ? s.me.lang === "ru" : ru);
+  function problem(e: unknown, action: string): Key {
+    if (e === 401) return "expired";
+    if (e === 429) return "retryLater";
+    if (e === 422) return "ownLink";
+    if (e === 409 && action === "accept") return "existing";
+    if (e === 404) return ["preview", "accept", "decline"].includes(action) ? "unavailable" : "revoked";
+    if (typeof e !== "number") return "offline";
+    return e >= 500 ? "unavailableService" : "error";
+  }
   function go(v: string, i?: string) {
     if (i !== undefined) select(i);
+    else if (["friends", "home", "activity", "settings"].includes(v)) select("");
     show(v);
     fail(undefined);
     window.scrollTo(0, 0);
   }
   async function start() {
     fail(undefined);
+    const app = telegram();
+    setRu((app?.initDataUnsafe?.user?.language_code || navigator.language).startsWith("ru"));
+    if (process.env.NODE_ENV === "production" && !app?.initData) {
+      fail("openTelegram");
+      return;
+    }
     const params = new URLSearchParams(location.search);
     if (params.has("startapp") && !params.has("as") && !telegram()?.initData)
       params.set("as", `guest-${crypto.randomUUID().slice(0, 6)}`);
@@ -45,7 +64,7 @@ export default function Page() {
       const data = await api({
         action: "login",
         raw: telegram()?.initData,
-        key: params.get("as"),
+        key: app?.initData ? undefined : params.get("as"),
         lang: navigator.language.slice(0, 2),
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
@@ -57,16 +76,18 @@ export default function Page() {
         if (params.get("screen") === "invite" && data.state.habits.length)
           go("invite", data.state.habits[0].id);
       }
-      const start = data.start || (data.state.demo ? params.get("startapp") : null);
+      // Only the server-verified start_param may select a production invitation.
+      const start = data.state.demo ? params.get("startapp") : data.start;
+      if (!start && app?.initDataUnsafe?.start_param) fail("unavailable");
       if (start?.startsWith("h_") && data.state.habits.some((h: { id: string }) => h.id === start.slice(2)))
         go("detail", start.slice(2));
-      else if (start) {
+      else if (start && /^[A-Za-z0-9_-]{32}$/.test(start)) {
         invite(start);
         go("accept");
         if (data.state.demo) history.replaceState(null, "", `${location.pathname}?${params}`);
-      }
+      } else if (start) fail("unavailable");
     } catch (e) {
-      fail(e === 401 ? "expired" : "offline");
+      fail(problem(e, "login"));
     }
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: single login per WebView
@@ -108,15 +129,26 @@ export default function Page() {
       if (data && next) go(next);
       if (!data) {
         token.current = "";
-        fail("expired");
+        fail("signedOut");
       }
       const app = telegram();
-      if (body.action === "mark" && app?.isVersionAtLeast("6.1"))
-        app.HapticFeedback.notificationOccurred("success");
+      if (body.action === "mark" && app?.isVersionAtLeast("6.1")) {
+        // Haptics are optional and must never roll back a confirmed mark.
+        try {
+          app.HapticFeedback?.notificationOccurred("success");
+        } catch {}
+      }
       return data;
     } catch (e) {
       if (body.action === "mark") set(s);
-      fail(e === 401 ? "expired" : e === 404 ? "revoked" : typeof e === "number" ? "error" : "offline");
+      if (e === 401) {
+        token.current = "";
+        set(undefined);
+        show("home");
+        select("");
+        invite("");
+      }
+      fail(problem(e, String(body.action)));
     } finally {
       lock.current = false;
       wait(false);
@@ -126,7 +158,12 @@ export default function Page() {
   useEffect(() => {
     const app = telegram();
     if (!app?.initData || !app.isVersionAtLeast("6.1")) return;
-    const back = () =>
+    const back = () => {
+      const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (dialog) {
+        dialog.close();
+        return;
+      }
       go(
         view === "profile"
           ? "friends"
@@ -134,6 +171,7 @@ export default function Page() {
             ? "detail"
             : "home",
       );
+    };
     if (view === "home") app.BackButton.hide();
     else app.BackButton.show();
     app.BackButton.onClick(back);
@@ -145,22 +183,38 @@ export default function Page() {
     const refresh = () => {
       if (!document.hidden) send({ action: "read" });
     };
+    if (view === "friends") refresh();
     document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, 60000);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [s?.me.onboard, view]);
+  }, [s?.me.onboard, view, s?.me.id]);
   if (!s)
     return (
-      <main className="center">
+      <main className="center" lang={ru ? "ru" : "en"}>
         {error ? (
           <>
-            <p>{t(error)}</p>
-            <button type="button" className="primary" onClick={start}>
-              {t("retry")}
-            </button>
+            <p role="alert">{t(error)}</p>
+            {(error === "expired" || error === "signedOut") && telegram()?.initData ? (
+              <button type="button" className="primary" onClick={() => telegram()?.close()}>
+                {t("close")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  show("home");
+                  select("");
+                  invite("");
+                  start();
+                }}
+              >
+                {t("retry")}
+              </button>
+            )}
           </>
         ) : (
           <span className="loader" />
@@ -204,7 +258,7 @@ export default function Page() {
       ) : view === "profile" ? (
         <Profile {...props} id={id} />
       ) : view === "accept" ? (
-        <Accept {...props} token={pending} />
+        <Accept {...props} token={pending} error={error} />
       ) : view === "invite" || view === "challenge" ? (
         <Invite {...props} h={h} challenge={view === "challenge"} />
       ) : (
@@ -219,6 +273,7 @@ export default function Page() {
                 type="button"
                 key={k}
                 aria-label={t(k)}
+                disabled={busy}
                 aria-current={view === k ? "page" : undefined}
                 onClick={() => go(k)}
               >
@@ -228,12 +283,8 @@ export default function Page() {
           })}
         </nav>
       )}
-      {error && (
-        <button
-          type="button"
-          className="error"
-          onClick={() => (error === "expired" ? location.reload() : fail(undefined))}
-        >
+      {error && (view !== "accept" || !s.me.onboard) && (
+        <button type="button" className="error" onClick={() => fail(undefined)}>
           {t(error)}
         </button>
       )}

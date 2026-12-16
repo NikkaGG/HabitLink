@@ -15,8 +15,7 @@ main {
   min-height: var(--height, 100dvh);
 }
 button,
-input,
-select {
+input {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
@@ -96,7 +95,6 @@ form,
   gap: 18px;
 }
 input,
-select,
 .primary {
   padding: 14px;
   background: var(--panel);
@@ -130,12 +128,7 @@ nav button {
   border-radius: 26px;
   color: #aaa;
 }
-select + select {
-  margin-top: 10px;
-}
-label select {
-  width: 60%;
-}
+
 header h1 {
   margin-left: 0;
   font-size: 31.25px;
@@ -461,8 +454,7 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+input:focus-visible {
   outline: 2px solid #a3ebe3;
   outline-offset: 2px;
 }
@@ -493,9 +485,7 @@ input[type="checkbox"] {
   min-height: 24px;
   accent-color: #99e0dc;
 }
-input[type="time"] {
-  width: auto;
-}
+
 .icons button,
 .colors button,
 .week button {
@@ -749,9 +739,7 @@ button:active:enabled {
   width: 53%;
   height: 53%;
 }
-.sharing input[type="date"] {
-  width: 58%;
-}
+
 .card:first-child strong {
   margin-bottom: 2px;
   font-size: 16.36px;

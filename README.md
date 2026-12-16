@@ -1,6 +1,6 @@
 # Tandem · Telegram Mini App
 
-Независимая реализация социального трекера. Рабочее имя задаётся NEXT_PUBLIC_NAME. Платежей и публикации нет. [Визуальная проверка](design-qa.md) · [Архитектура](ARCHITECTURE.md) · [Журнал](PROGRESS.md)
+Независимая реализация социального трекера. Рабочее имя задаётся NEXT_PUBLIC_NAME. Приложение доступно в [Telegram](https://t.me/habitlink_robot?startapp). [Визуальная проверка](design-qa.md) · [Архитектура](ARCHITECTURE.md) · [Журнал](PROGRESS.md)
 
 ## Локальный запуск
 
@@ -32,12 +32,14 @@ Vitest использует отдельную БД PostgreSQL в памяти �
 
 Четыре локальных примера — [общие привычки](http://127.0.0.1:3000/?as=social&poster=1), [сетка](http://127.0.0.1:3000/?as=custom), [приглашение](http://127.0.0.1:3000/?as=gym&screen=invite), [активность](http://127.0.0.1:3000/?as=feed&screen=activity&poster=1). Нажмите на портреты или эмблему, чтобы убрать оформление. В обычном режиме оно отключено.
 
+Для дополнительного прогона с подписанными локальными профилями в PowerShell выполните `$env:SIGNED_TMA="1"; npm run e2e; Remove-Item Env:SIGNED_TMA`. Тесты подменяют Telegram SDK, используют отдельную БД PGlite и тестовый ключ. Реальные сообщения не отправляются. [Отчёт](design-qa.md).
+
 ## Telegram и развёртывание
 
 1. В BotFather создайте отдельного бота через /newbot. Разместите Next.js как Node-приложение за HTTPS с постоянным доменом. Используйте npm ci, npm run build, затем npm start. Для Vercel подойдёт Next.js preset с Node runtime и пулом PostgreSQL. Внешнее задание требуется отдельно.
 2. Скопируйте .env.example в .env для самостоятельного запуска или задайте переменные хостинга до сборки. APP_URL — полный HTTPS origin без пути и конечного слеша. BOT_USERNAME — без @. BOT_TOKEN, DATABASE_URL и WEBHOOK_SECRET остаются на сервере. Сгенерируйте случайный секрет webhook из 32 и более букв и цифр. NEXT_PUBLIC_NAME задайте одинаковым во всех процессах. Не храните рабочие секреты в git.
 3. Предоставьте отдельную PostgreSQL с TLS и резервным копированием. Выполните npm run migrate под ролью с DDL, затем используйте ограниченную роль с CRUD для схемы и USAGE для последовательностей. Для локального внешнего PostgreSQL предусмотрен compose.yaml. Задайте POSTGRES_PASSWORD в окружении, выполните docker compose up -d postgres и укажите DATABASE_URL для tandem на 127.0.0.1:5432. При внешней БД вход требует подписанных данных Telegram.
-4. Настройте Main Mini App в BotFather для APP_URL и оставьте APP_SHORT_NAME пустым либо зарегистрируйте именованное приложение и задайте его short name. Установите кнопку меню на этот же HTTPS URL. См. [запуск Mini Apps](https://core.telegram.org/bots/webapps).
+4. В BotFather включите Main Mini App по адресу APP_URL и укажите этот адрес для меню. Приглашения и напоминания используют `https://t.me/<BOT_USERNAME>?startapp=<параметр>`. APP_SHORT_NAME игнорируется. Ранее отправленные ссылки с путём к незарегистрированному приложению замените новыми. На сервере принимается только подписанный `start_param` из `initData`. См. [запуск Mini Apps](https://core.telegram.org/bots/webapps).
 5. После авторизации на подключение бота зарегистрируйте [setWebhook](https://core.telegram.org/bots/api#setwebhook) через HTTPS POST к Bot API с url равным APP_URL + /api/bot, secret_token равным WEBHOOK_SECRET и allowed_updates равным ["message"]. Проверьте getWebhookInfo. Polling не используется. Не выводите URL с токеном в логи. Прокси должен перезаписывать X-Real-IP, ограничивать размер тела и исключать Authorization из журналов.
 6. Установите отдельное cron-задание каждую минуту из каталога проекта с теми же переменными. Команда npm run worker выполняет один проход и завершается. Нужны tsx и dotenv из devDependencies. Планировщик ОС или хостинга должен контролировать ошибки и время исполнения. Параллельные задачи используют SKIP LOCKED. См. [ограничения доставки](ARCHITECTURE.md).
 7. До выпуска проверьте /start, вход, возврат из фона, клавиатуру, BackButton и safe area на iOS, Android и Desktop. Используйте два тестовых аккаунта и отдельного бота. Проверьте разрешение на сообщения, тихие часы, напоминание, ссылку на привычку и отказ. Для новых визуальных сверок нужны чистые кадры и запись переходов.

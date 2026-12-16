@@ -1,0 +1,135 @@
+import { test, expect, type Page } from "@playwright/test";
+import { createHmac, randomInt } from "node:crypto";
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const option = (page: Page, name: string) => page.getByRole("option", { name, exact: true });
+async function webview(p: Page, first_name: string, start_param = "", age = 0) {
+  const params = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000) - age),
+    start_param,
+    user: JSON.stringify({ id: randomInt(1e9, 2e9), first_name, language_code: "en" }),
+  });
+  const key = createHmac("sha256", "WebAppData").update("local-e2e").digest();
+  params.set(
+    "hash",
+    createHmac("sha256", key)
+      .update(Array.from(params, ([k, v]) => `${k}=${v}`).join("\n"))
+      .digest("hex"),
+  );
+  await p.route("https://telegram.org/**", (r) => r.fulfill({ contentType: "text/javascript", body: "" }));
+  await p.addInitScript(
+    ({ initData, start_param }) => {
+      const noop = () => {};
+      const app = {
+        initData,
+        initDataUnsafe: { start_param },
+        colorScheme: "light",
+        ready: noop,
+        close: noop,
+        expand: noop,
+        setHeaderColor: noop,
+        isVersionAtLeast: () => true,
+        viewportStableHeight: 844,
+        onEvent: (name: string, fn: () => void) => window.addEventListener(name, fn),
+        offEvent: (name: string, fn: () => void) => window.removeEventListener(name, fn),
+        BackButton: {
+          show: noop,
+          hide: noop,
+          onClick: (f: () => void) => window.addEventListener("tgback", f),
+          offClick: (f: () => void) => window.removeEventListener("tgback", f),
+        },
+        openTelegramLink: (url: string) => (document.documentElement.dataset.share = url),
+      };
+      Object.assign(window, { Telegram: { WebApp: app } });
+      window.addEventListener("dark", () => {
+        app.colorScheme = "dark";
+        window.dispatchEvent(new Event("themeChanged"));
+      });
+    },
+    { initData: params.toString(), start_param },
+  );
+  await p.goto("/?startapp=bogus&as=preview");
+}
+test("Main Mini App signed A to B through onboarding, retry, feed and both friend lists", async ({
+  page,
+  context,
+}) => {
+  await webview(page, "Alice");
+  await button(page, "Get started").click();
+  await button(page, "Friends").click();
+  await button(page, "Invite a friend").click();
+  await button(page, "Invite a friend").click();
+  const link = await page.getByLabel("Copy link").inputValue();
+  expect(link).toMatch(/^https:\/\/t\.me\/habitlink_robot\?startapp=[a-zA-Z0-9_-]{32}$/);
+  expect(await page.locator("html").getAttribute("data-share")).toBe(
+    `https://t.me/share/url?url=${encodeURIComponent(link)}`,
+  );
+  await button(page, "Close").click();
+  const b = await context.newPage();
+  const param = new URL(link).searchParams.get("startapp") || "";
+  await webview(b, "Bob", param);
+  let failed = false;
+  await b.route("**/api", (route) => {
+    if (!failed && route.request().postDataJSON().action === "preview") {
+      failed = true;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await button(b, "Get started").click();
+  await expect(b.locator("main").getByRole("alert")).toContainText("Couldn’t connect");
+  await button(b, "Retry").click();
+  await expect(b.getByText("Alice")).toBeVisible();
+  await button(b, "Accept").click();
+  await expect(button(b, "Alice")).toBeVisible();
+  await button(page, "Friends").click();
+  await expect(button(page, "Bob")).toBeVisible();
+  await button(b, "Activity").click();
+  await expect(b.getByText("is now your friend")).toBeVisible();
+  await b.reload();
+  await expect(b.locator("main").getByRole("alert")).toContainText("expired");
+});
+test("expired Telegram launch", async ({ page }) => {
+  await webview(page, "Alice", "", 700);
+  await expect(page.getByText(/Session expired/)).toBeVisible();
+  await expect(page.locator("nav")).toHaveCount(0);
+});
+test("custom sheets, theme, safe areas and Telegram back", async ({ page }) => {
+  await webview(page, "Alice");
+  await button(page, "Get started").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty("--tg-content-safe-area-inset-top", "25px"),
+  );
+  await expect(page.locator("main")).toHaveCSS("padding-top", "55px");
+  await button(page, "Profile").click();
+  await button(page, "Time zone").click();
+  await page.getByPlaceholder("Search").fill("Almaty");
+  await page.screenshot({ path: "artifacts/visual/sheet-light.png" });
+  await option(page, "Asia/Almaty").click();
+  await button(page, "Save").click();
+  await button(page, "New habit").click();
+  await page.getByPlaceholder("Habit name").fill("Practice");
+  await button(page, "Schedule").click();
+  await option(page, "Weekly goal").click();
+  await button(page, "Weekly goal").click();
+  await option(page, "4 days / week").click();
+  await button(page, "Reminder").click();
+  await option(page, "30").click();
+  await button(page, "Save · 08:30").click();
+  await button(page, "Save").click();
+  await expect(page.locator(".card .sub")).toHaveText("4 days / week");
+  await page.screenshot({ path: "artifacts/visual/home-light.png" });
+  await page.evaluate(() => window.dispatchEvent(new Event("dark")));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await button(page, "Profile").click();
+  await expect(button(page, "Time zone")).toContainText("Asia/Almaty");
+  await button(page, "Language").click();
+  await page.screenshot({ path: "artifacts/visual/sheet-dark.png" });
+  await page.evaluate(() => window.dispatchEvent(new Event("tgback")));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button(page, "Time zone")).toBeVisible();
+  await page.route("**/api", (r) => r.fulfill({ status: 401, json: { error: 401 } }), { times: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText(/Session expired/)).toBeVisible();
+});

@@ -1,0 +1,350 @@
+:root {
+  --glass: #28282ccb;
+  --edge: #ffffff19;
+  --gleam: #ffffff21;
+  --accent: #a8f0ec;
+  --frost: blur(22px) saturate(155%);
+  --left: calc(
+    var(--tg-safe-area-inset-left, env(safe-area-inset-left, 0px)) +
+    var(--tg-content-safe-area-inset-left, 0px)
+  );
+  --right: calc(
+    var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px)) +
+    var(--tg-content-safe-area-inset-right, 0px)
+  );
+}
+main {
+  padding-inline: calc(16px + var(--left)) calc(16px + var(--right));
+}
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+:where(nav, .sheet, .row, .primary, .picker, .invite, .card, .metrics) {
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
+nav,
+.sheet,
+.row,
+.picker,
+.metrics {
+  background: linear-gradient(145deg, #ffffff09, transparent 58%), var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    inset 0 1px 1px var(--gleam),
+    0 9px 26px #0002;
+}
+nav {
+  z-index: 4;
+  max-width: calc(100% - var(--left) - var(--right) - 24px);
+  left: calc(50% + (var(--left) - var(--right)) / 2);
+  background: linear-gradient(165deg, #ffffff12, transparent 44%), var(--glass);
+}
+nav button[aria-current="page"] {
+  background:
+    linear-gradient(155deg, #ffffff24, #ffffff05), color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  box-shadow:
+    inset 0 1px 1px var(--gleam),
+    0 3px 12px #0001;
+}
+.invite,
+.primary {
+  box-shadow:
+    inset 0 1px 1px var(--gleam),
+    inset 0 0 0 1px var(--edge),
+    0 5px 18px #0001;
+}
+.invite {
+  background: #232325cb;
+}
+.card {
+  background:
+    linear-gradient(165deg, #ffffff04, transparent 32%),
+    linear-gradient(
+      color-mix(in srgb, var(--start) 94%, transparent),
+      color-mix(in srgb, var(--base) 97%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 1px #ffffff17,
+    inset 0 0 0 1px #ffffff0d,
+    0 4px 12px #0002;
+}
+.metrics {
+  padding: 16px 6px;
+  border-radius: 20px;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.metrics div + div {
+  border-inline-start: 1px solid var(--edge);
+}
+.picker {
+  width: 100%;
+  min-height: 50px;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: start;
+  padding: 12px 15px;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.picker svg {
+  flex-shrink: 0;
+  transition: transform 0.18s;
+}
+.picker[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.line > .picker {
+  width: 58%;
+}
+form .line,
+.person {
+  overflow-wrap: anywhere;
+}
+.sharing > .line {
+  width: 100%;
+  text-align: left;
+}
+fieldset .picker ~ .picker {
+  margin-top: 10px;
+}
+.sheet {
+  color: inherit;
+  width: min(428px, calc(100% - 24px - var(--left) - var(--right)));
+  max-width: none;
+  padding: 0;
+  border: none;
+  border-radius: 26px;
+  margin: auto auto calc(12px + var(--bottom));
+  max-height: calc(100dvh - var(--top) - var(--bottom) - 32px);
+  text-align: left;
+}
+.sheet::backdrop {
+  background: #05081266;
+  backdrop-filter: blur(5px);
+}
+.sheet section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 18px;
+}
+.sheet .line h2 {
+  font-size: 20px;
+}
+main:has(> form, > .stack) {
+  background:
+    radial-gradient(
+      ellipse 85% 280px at 12% 0%,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      transparent
+    ),
+    radial-gradient(ellipse 70% 300px at 100% 62%, #9689fd10, transparent);
+}
+form :is(input:not([type="checkbox"]), .icons button, .week button:not([aria-pressed="true"])) {
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  box-shadow:
+    inset 0 1px 1px var(--gleam),
+    inset 0 0 0 1px var(--edge);
+}
+form :is(.icons, .week) button[aria-pressed="true"] {
+  color: var(--ink, var(--accent));
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent),
+    inset 0 1px 1px var(--gleam);
+}
+form > .primary,
+.stack > .primary,
+.center > .primary {
+  background:
+    linear-gradient(165deg, #ffffff14, transparent 55%), color-mix(in srgb, var(--accent) 17%, var(--glass));
+  color: var(--accent);
+}
+.sheet .primary {
+  margin: 0;
+}
+.options {
+  max-height: min(49dvh, 465px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.options button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 12px 14px;
+  min-height: 48px;
+  gap: 10px;
+  border-radius: 14px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.options button:is(:hover, :focus-visible) {
+  background: var(--edge);
+  outline-offset: -2px;
+}
+.options [aria-selected="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.clock {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.clock .options {
+  max-height: 32dvh;
+}
+.person > span:not(.avatar),
+.event .activityHabit {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+form input[type="checkbox"] {
+  appearance: none;
+  border: 0;
+  position: relative;
+  width: 48px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  border-radius: 18px;
+  background: color-mix(in srgb, currentColor 19%, transparent);
+}
+form input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 22px;
+  height: 22px;
+  background: white;
+  box-shadow: 0 1px 4px #0003;
+  border-radius: 50%;
+}
+form input[type="checkbox"]:checked {
+  background: #33998e;
+}
+form input[type="checkbox"]:checked::before {
+  transform: translateX(20px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open] {
+    animation: slide-in 0.22s cubic-bezier(0.2, 0.82, 0.26, 1);
+  }
+  form input[type="checkbox"]::before {
+    transition: transform 0.18s;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f1f4f8;
+  --panel: #ffffffc9;
+  --glass: #ffffffc7;
+  --gleam: #fff;
+  --edge: #43587320;
+  --accent: #076b67;
+  --muted: #586273;
+  color: #18222e;
+}
+[data-theme="light"]
+  :is(
+    p,
+    small,
+    legend,
+    .invite,
+    .back,
+    .metrics,
+    .cross,
+    .sharing h2,
+    nav button:not([aria-current]),
+    .event .desc,
+    .event time
+  ) {
+  color: var(--muted);
+  opacity: 1;
+}
+[data-theme="light"] .metrics b {
+  color: inherit;
+}
+[data-theme="light"] .primary {
+  background: linear-gradient(165deg, #226e70, #15565c);
+  color: white;
+}
+[data-theme="light"] :is(.invite, .icons button, .week button) {
+  background: #ffffffc9;
+}
+[data-theme="light"] .week button[aria-pressed="true"] {
+  color: white;
+  background: #236e70;
+}
+[data-theme="light"] .danger {
+  color: #a32532;
+}
+[data-theme="light"] .error {
+  color: white;
+}
+[data-theme="light"] .c0 {
+  --start: #fff;
+  --base: #dce3ec;
+  --ink: #263549;
+}
+[data-theme="light"] .c1 {
+  --start: #e4fcfc;
+  --base: #aee4df;
+  --ink: #075750;
+}
+[data-theme="light"] .c2 {
+  --start: #fff8ee;
+  --base: #f7d5b0;
+  --ink: #6d3c0b;
+}
+[data-theme="light"] .c3 {
+  --start: #f5f4ff;
+  --base: #d4d1ff;
+  --ink: #403d8c;
+}
+[data-theme="light"] .c4 {
+  --start: #fff1fa;
+  --base: #f5c7e6;
+  --ink: #79245b;
+}
+[data-theme="light"] .card .sub {
+  opacity: 0.85;
+}
+[data-theme="light"] .event .activityHabit {
+  opacity: 1;
+}
+[data-theme="light"] :focus-visible {
+  outline-color: var(--accent);
+}
+[data-theme="light"] .orb,
+[data-theme="light"] .art .avatar {
+  background: radial-gradient(#fff, #e1e6ee 60%, #c5cedb);
+  box-shadow:
+    inset 0 1px 3px white,
+    0 12px 35px #53688530;
+}
+[data-theme="light"] .orb svg {
+  color: #354963;
+}
+@media (max-height: 480px) {
+  .sheet .options {
+    max-height: 36dvh;
+  }
+  .sheet section {
+    gap: 6px;
+  }
+}

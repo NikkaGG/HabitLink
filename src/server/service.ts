@@ -39,7 +39,7 @@ export async function login(input: Record<string, unknown>) {
         lang: input.lang === "ru" && !fixture ? "ru" : "en",
         start: null,
       }
-    : verify(z.string().parse(input.raw), process.env.BOT_TOKEN || "");
+    : verify(typeof input.raw === "string" ? input.raw : "", process.env.BOT_TOKEN || "");
   return transaction(async (q) => {
     const [me] = await q<Me & { fresh: boolean }>(
       `insert into person(telegram,name,photo,username,zone,lang,onboard) values($1,$2,$3,$4,$5,$6,$7) on conflict(telegram) do update set name=excluded.name,photo=excluded.photo,username=excluded.username returning ${columns},(xmax=0) fresh`,

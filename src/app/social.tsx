@@ -1,24 +1,50 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { Copy, Send, Users, X, GraduationCap, CircleCheckBig } from "lucide-react";
 import { add, type Activity, type Habit, local } from "../lib/model";
 import type { Key } from "../lib/lang";
 import { telegram } from "../lib/telegram";
 import { Avatar, Glyph, Header, type Props } from "./views";
+import { Picker, Confirm } from "./controls";
 import { Back } from "./detail";
 export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Habit; challenge: boolean }) {
   const [finish, set] = useState(add(s.today, 13)),
     [url, link] = useState(""),
     [copied, done] = useState(false);
+  const dates = useMemo(() => {
+    if (!challenge) return [];
+    const format = new Intl.DateTimeFormat(s.me.lang, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    return Array.from({ length: 366 }, (_, index) => {
+      const day = add(s.today, index);
+      return [day, format.format(new Date(day))] as const;
+    });
+  }, [challenge, s.me.lang, s.today]);
   async function share() {
-    const data =
-      url || (await send({ action: "invite", id: h?.id, finish: challenge ? finish : undefined }))?.link;
+    if (url) {
+      try {
+        await navigator.clipboard.writeText(url);
+        done(true);
+      } catch {
+        document.querySelector<HTMLInputElement>(".sharing input[readonly]")?.select();
+      }
+      return;
+    }
+    const data = (await send({ action: "invite", id: h?.id, finish: challenge ? finish : undefined }))?.link;
     if (!data) return;
     const full = new URL(data, location.origin).href;
     link(full);
     const app = telegram();
-    if (app?.initData && app.isVersionAtLeast("6.1"))
-      app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(full)}`);
-    else if (navigator.share) await navigator.share({ url: full }).catch(() => {});
+    if (app?.initData && app.isVersionAtLeast("6.1")) {
+      try {
+        app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(full)}`);
+      } catch {
+        /* The link and copy action remain available in unsupported clients. */
+      }
+    } else if (navigator.share) await navigator.share({ url: full }).catch(() => {});
     else
       try {
         await navigator.clipboard.writeText(full);
@@ -46,32 +72,35 @@ export function Invite({ s, t, go, send, busy, h, challenge }: Props & { h?: Hab
       <h1>{h ? t("inviteTo") : t("invite")}</h1>
       <h2>{h?.name || process.env.NEXT_PUBLIC_NAME || "Tandem"}</h2>
       {challenge && (
-        <label>
+        <div className="line">
           {t("finish")}
-          <input
-            type="date"
-            disabled={!!url}
-            min={s.today}
-            max={add(s.today, 365)}
-            value={finish}
-            onChange={(e) => set(e.target.value)}
-          />
-        </label>
+          <Picker t={t} label={t("finish")} value={finish} disabled={!!url} onChange={set} items={dates} />
+        </div>
       )}
       <button type="button" className="primary" disabled={busy || (challenge && !finish)} onClick={share}>
         {url ? <Copy size={18} /> : <Send size={18} fill="currentColor" />}
-        {copied ? t("copied") : url && !telegram()?.initData && !navigator.share ? t("link") : t("invite")}
+        {copied ? t("copied") : url ? t("link") : t("invite")}
       </button>
       {url && (
         <>
           <input aria-label={t("link")} readOnly value={url} onFocus={(e) => e.target.select()} />
           <p>{t("noLink")}</p>
+          <button
+            className="row"
+            type="button"
+            onClick={() => {
+              link("");
+              done(false);
+            }}
+          >
+            {t("newInvite")}
+          </button>
         </>
       )}
     </section>
   );
 }
-export function Accept({ s, t, send, go, token, busy }: Props & { token: string }) {
+export function Accept({ s, t, send, go, token, busy, error }: Props & { token: string; error?: Key }) {
   const started = useRef(false);
   const [missing, set] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: one preview per invitation
@@ -85,7 +114,25 @@ export function Accept({ s, t, send, go, token, busy }: Props & { token: string 
   return (
     <section className="center">
       <Users size={80} />
-      {i ? (
+      {error ? (
+        <>
+          <p role="alert">{t(error)}</p>
+          {["offline", "retryLater", "unavailableService", "error"].includes(error) && (
+            <button
+              className="primary"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                set(false);
+                send({ action: "preview", token }).then((d) => set(!d?.invitation));
+              }}
+            >
+              {t("retry")}
+            </button>
+          )}
+          <Back t={t} go={go} />
+        </>
+      ) : i ? (
         <>
           <small>{t("request")}</small>
           <h1>{i.name}</h1>
@@ -106,7 +153,7 @@ export function Accept({ s, t, send, go, token, busy }: Props & { token: string 
               key={action}
               type="button"
               disabled={busy}
-              onClick={() => send({ action, token }, "home")}
+              onClick={() => send({ action, token }, action === "accept" && !i.habit ? "friends" : "home")}
             >
               {t(action)}
             </button>
@@ -123,7 +170,7 @@ export function Accept({ s, t, send, go, token, busy }: Props & { token: string 
     </section>
   );
 }
-export function Friends({ s, t, go, send }: Props) {
+export function Friends({ s, t, go, send, busy }: Props) {
   return (
     <>
       <Header s={s} t={t} title={t("friends")} />
@@ -141,7 +188,7 @@ export function Friends({ s, t, go, send }: Props) {
           {p.name}
         </button>
       ))}
-      <button type="button" className="invite" onClick={() => go("invite", "")}>
+      <button type="button" className="invite" disabled={busy} onClick={() => go("invite", "")}>
         {t("invite")}
       </button>
     </>
@@ -160,7 +207,7 @@ export function Profile({ s, t, go, send, id }: Props & { id: string }) {
           </div>
           {!s.profile?.length && <p>{t("noShared")}</p>}
           {s.profile?.map((h) => (
-            <div key={h.name + h.icon + h.streak} className="person">
+            <div key={h.id} className="person">
               <Glyph n={h.icon} />
               {h.name}
               <span>
@@ -169,14 +216,7 @@ export function Profile({ s, t, go, send, id }: Props & { id: string }) {
             </div>
           ))}
           {(["remove", "block"] as const).map((action) => (
-            <button
-              type="button"
-              className="row danger"
-              key={action}
-              onClick={() => confirm(`${t(action)}?`) && send({ action, id }, "friends")}
-            >
-              {t(action)}
-            </button>
+            <Confirm t={t} key={action} label={t(action)} action={() => send({ action, id }, "friends")} />
           ))}
         </>
       )}

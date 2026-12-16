@@ -48,7 +48,7 @@ export type State = {
   link?: string;
   invitation?: { name: string; habit: string | null; finish: string | null };
   feed?: Activity[];
-  profile?: { name: string; icon: number; streak: number; percent: number }[];
+  profile?: { id: string; name: string; icon: number; streak: number; percent: number }[];
 };
 export const all = [0, 1, 2, 3, 4, 5, 6];
 export function local(zone: string, now = new Date()) {

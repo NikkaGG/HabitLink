@@ -6,9 +6,10 @@ import { create, habits, owned, people } from "./habits";
 
 export function link(start: string) {
   if (demo()) return `/?startapp=${start}`;
-  const { BOT_USERNAME, APP_SHORT_NAME } = process.env;
-  if (!BOT_USERNAME) throw new Fault(503);
-  return `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? `/${APP_SHORT_NAME}` : ""}?startapp=${start}`;
+  const bot = process.env.BOT_USERNAME?.trim().replace(/^@/, "");
+  if (!bot || !/^[a-zA-Z0-9_]{5,32}$/.test(bot)) throw new Fault(503);
+  // Main Mini App links don't use the separately registered Direct Link name.
+  return `https://t.me/${bot}?startapp=${encodeURIComponent(start)}`;
 }
 const uid = z.uuid();
 export async function social(
@@ -40,15 +41,21 @@ export async function social(
     case "preview":
     case "accept":
     case "decline": {
-      const key = hash(z.string().length(32).parse(input.token));
+      const key = hash(
+        z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{32}$/)
+          .parse(input.token),
+      );
       const [i] = await q(
         `select i.sender,i.tid,t.host,t.finish,p.name,p.zone,h.name habit from invite i join person p on p.id=sender
  left join team t on t.id=i.tid left join habit h on h.id=t.host
- where token=$1 and expires>now() and sender<>$2 and (i.tid is null or h.shared and not h.archived)
+ where token=$1 and expires>now() and (i.tid is null or h.shared and not h.archived)
  and not exists(select 1 from blocked where (actor=sender and target=$2) or (target=sender and actor=$2)) for update of i`,
         [key, actor],
       );
       if (!i || (i.finish && (i.finish < today || i.finish < local(i.zone).day))) throw new Fault(404);
+      if (i.sender === actor) throw new Fault(422);
       if (input.action === "preview")
         return { invitation: { name: i.name, habit: i.habit, finish: i.finish } };
       await q("delete from invite where token=$1", [key]);
@@ -93,6 +100,7 @@ export async function social(
         const [{ zone }] = await q("select zone from person where id=$1", [other]);
         return {
           profile: (await habits(q, other, true)).map((h) => ({
+            id: h.id,
             name: h.name,
             icon: h.icon,
             ...stats(h, local(zone).day),

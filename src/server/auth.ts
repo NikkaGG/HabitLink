@@ -13,7 +13,13 @@ export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export function verify(raw: string, bot: string, now = Date.now() / 1000) {
   const data = new URLSearchParams(raw);
   const sig = data.get("hash") || "";
-  if (!bot || !/^\w{64}$/.test(sig) || new Set(data.keys()).size !== data.size) throw new Fault(401);
+  if (
+    !bot ||
+    !/^[a-f0-9]{64}$/i.test(sig) ||
+    !/^\d{1,12}$/.test(data.get("auth_date") || "") ||
+    new Set(data.keys()).size !== data.size
+  )
+    throw new Fault(401);
   data.delete("hash");
   data.sort();
   const input = Array.from(data, ([k, v]) => `${k}=${v}`).join("\n");
@@ -29,7 +35,13 @@ export function verify(raw: string, bot: string, now = Date.now() / 1000) {
     age < -30
   )
     throw new Fault(401);
-  const u = z
+  let user: unknown;
+  try {
+    user = JSON.parse(data.get("user") || "null");
+  } catch {
+    throw new Fault(401);
+  }
+  const parsed = z
     .object({
       id: z.number().int().positive(),
       first_name: z.string(),
@@ -38,7 +50,9 @@ export function verify(raw: string, bot: string, now = Date.now() / 1000) {
       photo_url: z.url({ protocol: /^https$/ }).optional(),
       language_code: z.string().optional(),
     })
-    .parse(JSON.parse(data.get("user") || "null"));
+    .safeParse(user);
+  if (!parsed.success) throw new Fault(401);
+  const u = parsed.data;
   return {
     telegram: String(u.id),
     name: [u.first_name, u.last_name].filter(Boolean).join(" "),
